@@ -1,0 +1,123 @@
+/* @import url() FONT IMPORTS MUST ALWAYS BE AT THE VERY TOP OF THIS FILE, ABOVE THE TAILWIND IMPORT — DO NOT DELETE THIS COMMENT */
+@import url('https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&display=swap');
+
+/* CRITICAL: THE FOLLOWING TAILWIND IMPORT MUST NEVER BE DELETED — DO NOT DELETE THIS COMMENT */
+@import 'tailwindcss';
+/* END TAILWIND IMPORTS — ALL OTHER CSS MUST GO BELOW THIS LINE */
+
+/* Brand palette only: Tailwind's default colours are switched off on purpose. */
+@theme {
+  --color-*: initial;
+  --color-flame: #ff6a2a;
+  --color-ink: #171717;
+  --color-paper: #ffffff;
+
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Archivo', 'Arial Black', sans-serif;
+
+  --ease-run: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Colours that follow the tone of the block they sit in. */
+@theme inline {
+  --color-ground: var(--ground);
+  --color-fg: var(--fg);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-mark: var(--mark);
+  --color-on-mark: var(--on-mark);
+}
+
+@utility tone-ink {
+  --ground: #171717;
+  --fg: #ffffff;
+  --soft: rgb(255 255 255 / 0.76);
+  --line: rgb(255 255 255 / 0.2);
+  --mark: #ff6a2a;
+  --on-mark: #171717;
+  color: var(--fg);
+}
+
+@utility tone-paper {
+  --ground: #ffffff;
+  --fg: #171717;
+  --soft: rgb(23 23 23 / 0.76);
+  --line: rgb(23 23 23 / 0.18);
+  --mark: #ff6a2a;
+  --on-mark: #171717;
+  color: var(--fg);
+}
+
+@utility tone-flame {
+  --ground: #ff6a2a;
+  --outline-fill: #ffffff;
+  --fg: #171717;
+  --soft: rgb(23 23 23 / 0.9);
+  --line: rgb(23 23 23 / 0.32);
+  --mark: #171717;
+  --on-mark: #ffffff;
+  color: var(--fg);
+}
+
+/* Wide, heavy, italic: the voice of the hero wordmark. */
+@utility type-display {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  line-height: 0.94;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+/* Buttons, nav, small titles. */
+@utility type-label {
+  font-family: var(--font-display);
+  font-stretch: 112%;
+  font-weight: 750;
+  font-style: italic;
+  letter-spacing: -0.005em;
+}
+
+/* Outlined letters. The fill matches the ground and is painted over the
+   stroke, so the overlapping contours inside each glyph never show.
+   Use on a solid tone, for one word at a time. */
+@utility type-outline {
+  color: var(--outline-fill, var(--ground));
+  -webkit-text-stroke: 0.045em var(--fg);
+  paint-order: stroke fill;
+}
+
+/* The wordmark leans 18 degrees. So does every edge and button. */
+@utility slant {
+  transform: skewX(-18deg);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.55;
+    background: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--fg, currentColor);
+    outline-offset: 4px;
+  }
+
+  ::selection {
+    background: var(--color-flame);
+    color: var(--color-ink);
+  }
+}
+
+.rally-dark-map.leaflet-container {
+  background: #171717;
+}
+
+.rally-dark-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(94%) saturate(25%);
+}
