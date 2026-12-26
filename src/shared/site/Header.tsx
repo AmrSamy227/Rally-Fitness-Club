@@ -43,12 +43,14 @@ export function Header({ startOpen = false, page }: Props) {
       <a
         href={s.href}
         aria-current={current === s.id ? (page ? 'page' : 'location') : undefined}
-        className="group/nav type-label relative flex min-h-11 items-center px-2.5 text-[0.9375rem] whitespace-nowrap xl:px-3"
+        className={`group/nav relative flex min-h-11 items-center px-2 font-display text-[0.8125rem] font-extrabold italic uppercase tracking-[0.06em] whitespace-nowrap transition-colors duration-150 ease-run xl:px-3 xl:text-[0.875rem] ${
+          atTop ? 'text-paper drop-shadow-[0_1px_4px_rgba(0,0,0,0.25)] hover:text-ink' : 'text-paper hover:text-flame'
+        }`}
       >
         {s.label}
         <span
           aria-hidden="true"
-          className={`slant absolute inset-x-3 bottom-1.5 h-[3px] transition-opacity duration-150 ease-run group-hover/nav:opacity-100 ${atTop ? 'bg-paper' : 'bg-flame'} ${current === s.id ? 'opacity-100' : 'opacity-0'}`}
+          className={`slant absolute inset-x-2 bottom-1.5 h-[3px] origin-left transition-transform duration-200 ease-run group-hover/nav:scale-x-100 ${atTop ? 'bg-paper' : 'bg-flame'} ${current === s.id ? 'scale-x-100' : 'scale-x-0'}`}
         />
       </a>
     </li>
@@ -60,7 +62,7 @@ export function Header({ startOpen = false, page }: Props) {
       <header
         className={`tone-ink fixed inset-x-0 top-0 z-40 transition-colors duration-200 ease-run ${atTop ? 'bg-transparent' : 'bg-ink'}`}
       >
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-6 px-5 sm:px-8 lg:h-[72px] lg:gap-9 lg:px-10">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-6 px-5 sm:px-8 lg:h-[74px] lg:gap-8 lg:px-10">
           <a
             href={page ? links.home : '#hero'}
             aria-label={page ? `${club.name}, home` : `${club.name}, back to top`}
@@ -74,15 +76,15 @@ export function Header({ startOpen = false, page }: Props) {
             </span>
           </a>
 
-          <nav aria-label="Main" className="hidden lg:block">
-            <ul className="flex items-center">
+          <nav aria-label="Main" className="hidden flex-1 justify-center lg:flex">
+            <ul className="flex w-full max-w-4xl items-center justify-evenly gap-1">
               {nav.home && item(nav.home)}
               <ClubMenu items={nav.club} current={current} onPage={Boolean(page)} atTop={atTop} />
               {nav.main.map(item)}
             </ul>
           </nav>
 
-          <div className="ml-auto flex items-center gap-5">
+          <div className="flex shrink-0 items-center gap-4">
             <Button href="#join" variant={atTop ? 'ink' : 'flame'} className="hidden md:inline-flex">
               Join Rally
             </Button>

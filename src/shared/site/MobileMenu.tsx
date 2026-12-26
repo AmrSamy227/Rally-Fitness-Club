@@ -4,6 +4,7 @@ import { MessageCircle, X } from 'lucide-react'
 
 import { club } from '../data/club'
 import { Button } from '../kit/Button'
+import Grainient from '../kit/Grainient'
 import { Wordmark } from '../kit/Wordmark'
 import { useGo } from './go'
 import { homeNav, links, pageNav, type PageName } from './links'
@@ -60,32 +61,57 @@ export function MobileMenu({ page, onClose }: Props) {
       animate={{ x: 0 }}
       exit={{ x: '100%' }}
       transition={{ duration: 0.25, ease: EASE }}
-      className="tone-flame fixed inset-0 z-50 flex flex-col overflow-y-auto bg-ground lg:hidden"
+      className="tone-ink fixed inset-0 z-50 flex flex-col overflow-y-auto bg-ink lg:hidden"
     >
-      <div className="flex h-16 shrink-0 items-center justify-between px-5 sm:px-8">
-        <Wordmark className="h-5 w-auto" />
-        <Button variant="ink" className="w-12 px-0" aria-label="Close menu" onClick={() => onClose()}>
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
+        <Grainient
+          colors={['#120f17', '#2a0f0a', '#9a3412', '#f97316', '#fed7aa']}
+          angle={55}
+          flow={0.8}
+          silk={0.35}
+          grainAmount={0.08}
+          type="linear"
+          bands={1}
+          softness={1}
+          scale={1}
+          speed={1}
+          grainSize={1.2}
+          grainAnimated
+          contrast={1}
+          saturation={1}
+          variation={0}
+          interactive
+          stir={1}
+          clickSwirl
+          intro
+          lightMode={false}
+        />
+      </div>
+
+      <div className="relative z-10 flex h-16 shrink-0 items-center justify-between px-5 sm:px-8">
+        <Wordmark className="h-5 w-auto text-paper" />
+        <Button variant="ink" className="w-12 border border-paper/25 px-0" aria-label="Close menu" onClick={() => onClose()}>
           <X aria-hidden="true" size={22} strokeWidth={2.5} />
         </Button>
       </div>
 
-      <nav aria-label="Menu" className="flex grow flex-col justify-center px-5 py-6 sm:px-8">
+      <nav aria-label="Menu" className="relative z-10 flex grow flex-col justify-center px-5 py-6 sm:px-8">
         <ul>
           {[...(nav.home ? [nav.home] : []), ...nav.main].map((s) => (
-            <li key={s.id} className="border-b-2 border-line last:border-0">
+            <li key={s.id} className="border-b-2 border-paper/20 last:border-0">
               <a
                 href={s.href}
                 aria-current={page === s.id ? 'page' : undefined}
                 onClick={pick(s.href)}
-                className="type-display flex min-h-14 items-center py-2 text-[clamp(1.75rem,8.5vw,3rem)]"
+                className="type-display flex min-h-14 items-center py-2 text-[clamp(1.75rem,8.5vw,3rem)] text-paper drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]"
               >
                 {s.label}
-                {page === s.id && <span aria-hidden="true" className="slant ml-4 h-4 w-6 shrink-0 bg-ink" />}
+                {page === s.id && <span aria-hidden="true" className="slant ml-4 h-4 w-6 shrink-0 bg-flame" />}
               </a>
             </li>
           ))}
         </ul>
-        <h2 id="menu-club" className="mt-6 border-t-2 border-fg pt-4">
+        <h2 id="menu-club" className="mt-6 border-t-2 border-paper/40 pt-4 text-paper/80">
           The club
         </h2>
         <ul aria-labelledby="menu-club" className="mt-1 grid grid-cols-2 gap-x-5">
@@ -95,7 +121,7 @@ export function MobileMenu({ page, onClose }: Props) {
                 href={s.href}
                 aria-current={page === s.id ? 'page' : undefined}
                 onClick={pick(s.href)}
-                className={`type-label flex min-h-12 items-center text-lg whitespace-nowrap ${page === s.id ? 'underline decoration-[3px] underline-offset-4' : ''}`}
+                className={`type-label flex min-h-12 items-center text-lg whitespace-nowrap text-paper ${page === s.id ? 'underline decoration-flame decoration-[3px] underline-offset-4' : ''}`}
               >
                 {s.label}
               </a>
@@ -104,8 +130,8 @@ export function MobileMenu({ page, onClose }: Props) {
         </ul>
       </nav>
 
-      <div className="flex shrink-0 flex-col gap-3 px-7 pt-2 pb-8 sm:flex-row sm:gap-5 sm:px-10">
-        <Button href={links.join} size="lg" onClick={pick(links.join)} className="sm:flex-1">
+      <div className="relative z-10 flex shrink-0 flex-col gap-3 px-7 pt-2 pb-8 sm:flex-row sm:gap-5 sm:px-10">
+        <Button href={links.join} size="lg" variant="flame" onClick={pick(links.join)} className="sm:flex-1">
           Join Rally
         </Button>
         <Button href={club.whatsappHref} target="_blank" rel="noreferrer" size="lg" variant="line" className="sm:flex-1">

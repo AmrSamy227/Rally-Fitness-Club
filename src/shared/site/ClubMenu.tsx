@@ -41,18 +41,20 @@ export function ClubMenu({ items, current, onPage, atTop }: Props) {
         aria-expanded={open}
         aria-controls="club-menu"
         onClick={() => setOpen(!open)}
-        className="group/nav type-label relative flex min-h-11 cursor-pointer items-center gap-1 px-2.5 text-[0.9375rem] whitespace-nowrap xl:px-3"
+        className={`group/nav relative flex min-h-11 cursor-pointer items-center gap-1 px-2 font-display text-[0.8125rem] font-extrabold italic uppercase tracking-[0.06em] whitespace-nowrap transition-colors duration-150 ease-run xl:px-3 xl:text-[0.875rem] ${
+          atTop ? 'text-paper drop-shadow-[0_1px_4px_rgba(0,0,0,0.25)] hover:text-ink' : 'text-paper hover:text-flame'
+        }`}
       >
         The club
         <ChevronDown
           aria-hidden="true"
-          size={16}
+          size={15}
           strokeWidth={2.5}
           className={`transition-transform duration-150 ease-run ${open ? 'rotate-180' : ''}`}
         />
         <span
           aria-hidden="true"
-          className={`slant absolute inset-x-3 bottom-1.5 h-[3px] transition-opacity duration-150 ease-run group-hover/nav:opacity-100 ${atTop ? 'bg-paper' : 'bg-flame'} ${holdsCurrent ? 'opacity-100' : 'opacity-0'}`}
+          className={`slant absolute inset-x-2 bottom-1.5 h-[3px] origin-left transition-transform duration-200 ease-run group-hover/nav:scale-x-100 ${atTop ? 'bg-paper' : 'bg-flame'} ${holdsCurrent ? 'scale-x-100' : 'scale-x-0'}`}
         />
       </button>
       <AnimatePresence>
