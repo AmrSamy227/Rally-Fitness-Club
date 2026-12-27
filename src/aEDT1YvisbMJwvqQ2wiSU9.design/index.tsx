@@ -19,11 +19,30 @@ import {
 } from '../pages'
 import { goTo } from '../shared/kit/scroll'
 import { routeFrom, type Route } from '../shared/site/links'
+import { PageTransition, type PageTransitionHandle } from '../shared/site/PageTransition'
+import { Preloader } from '../shared/site/Preloader'
 
 /** The size every frame draws at, unless one exports its own. */
 export const viewport = 'web'
 
 const ROUTE_STORAGE_KEY = 'rally-last-route'
+const PRELOADER_STORAGE_KEY = 'rally-preloader-seen'
+
+function hasSeenPreloader(): boolean {
+  try {
+    return window.localStorage.getItem(PRELOADER_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markPreloaderSeen() {
+  try {
+    window.localStorage.setItem(PRELOADER_STORAGE_KEY, '1')
+  } catch {
+    // Ignore storage errors in restricted private contexts
+  }
+}
 
 function readSavedRoute(): Route | null {
   const fromHash = routeFrom(window.location.hash)
@@ -44,7 +63,9 @@ export default function Prototype({ start }: { start?: string }) {
     if (start) return { page: SCREENS[start] ?? 'home' }
     return readSavedRoute() || { page: 'home' }
   })
+  const [showPreloader, setShowPreloader] = useState(() => !start && !hasSeenPreloader())
   const arrived = useRef(false)
+  const transitionRef = useRef<PageTransitionHandle>(null)
 
   // Each move makes a new route object, so choosing the page you are on returns you to its top.
   useLayoutEffect(() => {
@@ -79,49 +100,76 @@ export default function Prototype({ start }: { start?: string }) {
   const navigate = (href: string) => {
     const next = routeFrom(href)
     if (!next) return
-    try {
-      window.sessionStorage.setItem(ROUTE_STORAGE_KEY, href)
-    } catch {
-      // Ignore storage errors
+
+    const applyRoute = () => {
+      try {
+        window.sessionStorage.setItem(ROUTE_STORAGE_KEY, href)
+      } catch {
+        // Ignore storage errors
+      }
+      if (ownsAddress()) window.history.pushState(null, '', href)
+      setRoute(next)
     }
-    if (ownsAddress()) window.history.pushState(null, '', href)
-    setRoute(next)
+
+    const samePage = next.page === route.page && next.id === route.id
+    if (!samePage && transitionRef.current) {
+      transitionRef.current.run(applyRoute)
+    } else {
+      applyRoute()
+    }
   }
 
-  switch (route.page) {
-    case 'locations':
-      return <OurLocations onNavigate={navigate} />
-    case 'offers':
-      return <OffersAndDeals onNavigate={navigate} />
-    case 'reviews':
-      return <ReviewsAndStories onNavigate={navigate} />
-    case 'nutrition':
-      return <Nutrition onNavigate={navigate} />
-    case 'community':
-      return <Community onNavigate={navigate} />
-    case 'trainers':
-      return <Trainers onNavigate={navigate} />
-    case 'trainer':
-      return <TrainerProfile coach={route.id ?? 'omar'} onNavigate={navigate} />
-    case 'classes':
-      return <Classes classType={route.id ?? ''} onNavigate={navigate} />
-    case 'facilities':
-      return <Facilities onNavigate={navigate} />
-    case 'memberships':
-      return <Memberships onNavigate={navigate} />
-    case 'shop':
-      return <Shop category={route.id ?? ''} onNavigate={navigate} />
-    case 'shop-nutrition':
-      return <Shop category={route.id ?? 'nutrition'} onNavigate={navigate} />
-    case 'product':
-      return <Product product={route.id ?? 'oversized-training-tee'} state="default" onNavigate={navigate} />
-    case 'cart':
-      return <CartAndCheckout step={route.id === 'checkout' ? 'checkout' : 'bag'} sample={false} onNavigate={navigate} />
-    case 'contact':
-      return <ContactAndJoin onNavigate={navigate} />
-    default:
-      return <Landing onNavigate={navigate} />
-  }
+  const content = (() => {
+    switch (route.page) {
+      case 'locations':
+        return <OurLocations onNavigate={navigate} />
+      case 'offers':
+        return <OffersAndDeals onNavigate={navigate} />
+      case 'reviews':
+        return <ReviewsAndStories onNavigate={navigate} />
+      case 'nutrition':
+        return <Nutrition onNavigate={navigate} />
+      case 'community':
+        return <Community onNavigate={navigate} />
+      case 'trainers':
+        return <Trainers onNavigate={navigate} />
+      case 'trainer':
+        return <TrainerProfile coach={route.id ?? 'omar'} onNavigate={navigate} />
+      case 'classes':
+        return <Classes classType={route.id ?? ''} onNavigate={navigate} />
+      case 'facilities':
+        return <Facilities onNavigate={navigate} />
+      case 'memberships':
+        return <Memberships onNavigate={navigate} />
+      case 'shop':
+        return <Shop category={route.id ?? ''} onNavigate={navigate} />
+      case 'shop-nutrition':
+        return <Shop category={route.id ?? 'nutrition'} onNavigate={navigate} />
+      case 'product':
+        return <Product product={route.id ?? 'oversized-training-tee'} state="default" onNavigate={navigate} />
+      case 'cart':
+        return <CartAndCheckout step={route.id === 'checkout' ? 'checkout' : 'bag'} sample={false} onNavigate={navigate} />
+      case 'contact':
+        return <ContactAndJoin onNavigate={navigate} />
+      default:
+        return <Landing onNavigate={navigate} />
+    }
+  })()
+
+  return (
+    <>
+      {showPreloader && (
+        <Preloader
+          onComplete={() => {
+            markPreloaderSeen()
+            setShowPreloader(false)
+          }}
+        />
+      )}
+      <PageTransition ref={transitionRef} />
+      {content}
+    </>
+  )
 }
 
 const SCREENS: Record<string, Route['page']> = {
