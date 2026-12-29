@@ -1,0 +1,115 @@
+# RALLY Fitness Club — Implementation Roadmap
+
+> **Aligned Delivery Sequence:** 11 dependency-aware phases (`Phase 00` → `Phase 10`), matching the approved vertical execution order.  
+> **Rule:** Never build CRM/Admin before the core Foundation → DB → Auth/RBAC → Membership/Payments → Member/Reception spine is solid and tested.
+
+```mermaid
+flowchart LR
+  P0["P00\nPlan & Lock"] --> P1["P01\nFoundation &\nDesign System"]
+  P1 --> P2["P02\nBackend &\nDB Base"]
+  P2 --> P3["P03\nAuth, Identity\n& Multi-Role RBAC"]
+  P3 --> P4["P04\nMembership &\nPayments"]
+  P4 --> P5["P05\nMember Portal\n& Reception"]
+  P4 --> P6["P06\nTrainers &\nPT Portal"]
+  P5 --> P7["P07\nAdmin &\nCRM"]
+  P6 --> P7
+  P4 --> P8["P08\nStore, Inventory\n& POS"]
+  P5 --> P9["P09\nClasses, Notifs\n& Analytics"]
+  P7 --> P9
+  P8 --> P9
+  P9 --> P10["P10\nQA, Security &\nDeployment"]
+```
+
+---
+
+## Phase 00 — Discovery, Architecture Review & Decision Lock *(Complete — Pending Final Sign-Off)*
+- **Deliverables**: 13 synchronized planning documents inside `docs/planning/` with D1–D5 and Corrections A–E locked.
+- **Definition of Done**: User signs off to start Phase 01.
+
+---
+
+## Phase 01 — Foundation, Monorepo, Incremental Next.js Migration & Design System (D1, D2)
+- **Scope**: Initialize pnpm monorepo (`apps/web`, `apps/api`, `packages/shared`), strict `tsconfig.base.json`, migrate existing Vite RALLY public site **incrementally** to Next.js App Router (preserving all 15 routes, copy, `#FF6A2A`/`#171717`/`#FFFFFF` identity, `Archivo` italic font, `18° slant`, `Wordmark`, `SpeedEdge`, `Preloader`, GSAP `PageTransition`, `Grainient`, `TrainerCarousel`, Leaflet dark map), remove dead zero-byte files (`src/pages/Shop.tsx`, `src/shared/data/shop.ts`), fix `@types/react` mismatch, optimize heavy `src/Public/` images to WebP/AVIF, extend Tailwind tokens with neutral graphite & semantic status colors, build core UI primitives (Button, Input, DataTable, StatusBadge, Modal, Drawer, Skeleton, EmptyState, DemoBadge).
+- **Dependencies**: Phase 00 sign-off.
+- **Security Concerns**: Zero server secrets in `apps/web`.
+- **Tests**: Route-by-route **desktop (`1440×900`) & mobile (`390×844`) visual parity check** against existing Vite site + `tsc --noEmit`.
+- **DoD**: All public routes render with visual parity, zero hydration warnings, fast build without 4 GB heap hack.
+
+---
+
+## Phase 02 — Backend & Database Foundation (D3, Correction E)
+- **Scope**: Express modular monolith (`apps/api`), Prisma schema & initial migration, least-privilege runtime DB role (`rally_api_role`) + separate migration URL (`DIRECT_URL`), default-deny RLS on all `public` tables for PostgREST, Zod env config, Pino logger, Helmet, CORS, rate limiting, `Idempotency-Key` middleware, centralized error handler, Supabase wrappers, idempotent seed script (**1 operational branch** in `branches` + **5 public showcase locations** in `marketing_locations`).
+- **DB Changes**: `branches`, `marketing_locations`, `roles`, `permissions`, `role_permissions`, `audit_logs`, `idempotency_keys`, `site_settings`.
+- **APIs**: `GET /health`, `GET /marketing-locations`, `GET /branches`.
+- **Tests**: Supertest health/error tests; seed idempotency test; verify PostgREST anon key cannot access private tables.
+- **DoD**: Clean migration + seed + API boots cleanly with strict TS.
+
+---
+
+## Phase 03 — Authentication, Guest Checkout Identity & Multi-Role RBAC (Corrections A & B)
+- **Scope**: Supabase Auth integration (email/password, verification, Google OAuth, reset, invite links), `member_profiles` (`PROVISIONAL | VERIFIED`), `staff_profiles`, M2M **`staff_roles`**, `staff_permission_overrides` (`DENY` always wins), `requireAuth` + `requirePermission` + scope middleware, `/auth/*` pages.
+- **DB Changes**: `member_profiles`, `staff_profiles`, `staff_roles`, `staff_permission_overrides`.
+- **APIs**: `/auth/me`, `/auth/onboarding/complete`, `/auth/claim-provisional`, `/members/me`, `/admin/staff` (`roleIds[]`), `/admin/roles`.
+- **Security Concerns**: Never read `user_metadata` for authz; check `staff_profiles.status` live on every request; require `email_verified` before linking provisional profiles.
+- **Tests**: Multi-role union test, `DENY`-wins override test, offboarded staff JWT rejection, unauthenticated email match anti-takeover test.
+- **DoD**: All 10 roles resolve accurately from DB; every auth gate tested.
+
+---
+
+## Phase 04 — Membership Engine & Payment Architecture (D4, D5, Correction D)
+- **Scope**: Configurable `benefits`, `membership_plans` (`TIME_BASED` & `VISIT_BASED`), `plan_entitlements`, `subscriptions`, `member_addons`, `subscription_history`, `visit_balances`, immutable `visit_ledger`, `promotions`; **separate time-based vs visit-based upgrade rules** & next-renewal downgrade (driven by `site_settings`). Payment module with **exclusive-arc FKs** (`subscription_id`, `pt_package_id`, `order_id`, `addon_purchase_id`), `PaymentProvider` interface, `MockSandboxProvider` (default), `ManualTransferProvider` (private Storage receipt), `ReceptionPosProvider`, and Paymob/Kashier stubs. Wire public `/memberships`, `/offers`, and guest/member checkout UI with `[DEMO SANDBOX]` badge.
+- **DB Changes**: Membership + Add-on + Promotion + Payment + Webhook + Refund tables with exclusive-arc `CHECK` constraint.
+- **APIs**: `/membership-plans`, `/subscriptions/*`, `/promotions/*`, `/payments/*`, `/payments/webhooks/:provider`, `/admin/payments/*`.
+- **Tests**: Prorated time upgrade vs visit-value upgrade tests, exclusive-arc CHECK rejection test, duplicate webhook race test, forged HMAC 401 test, price tampering test.
+- **DoD**: Journey 1 (Guest Checkout → Verified Payment → Active Sub + Invite) and Journey 2 (Renewal/Upgrade/Downgrade) pass end-to-end.
+
+---
+
+## Phase 05 — Member Portal, Digital Card, Reception & Attendance (D4)
+- **Scope**: Opaque rotating QR/barcode credentials, `/portal` & `/portal/card`, high-contrast dark `/reception` scanner workspace with live Supabase Realtime feed, atomic `POST /reception/check-in` (**`Idempotency-Key` + open attendance session detection + `UNIQUE(attendance_id)` debit guard + legitimate re-entry after checkout**), `POST /reception/check-out/:attendanceId`, Attendance & Access Logs views.
+- **DB Changes**: `access_credentials`, `access_points`, `attendance_records` (partial unique open session index), `access_logs`, `visit_ledger` debit unique index.
+- **APIs**: `/cards/me*`, `/admin/members/:id/card/revoke`, `/reception/*`, `/attendance/me`, `/admin/attendance*`, `/admin/access-logs`.
+- **Tests**: Concurrent double check-in race test (1 granted / 1 `ALREADY_CHECKED_IN`, 1 debit max), legitimate checkout → re-entry test respecting `same_day_reentry_consumes_visit`, revoked QR denial test.
+- **DoD**: Journey 4 passes with `< 300ms` p95 check-in latency.
+
+---
+
+## Phase 06 — Trainers, Personal Training & Trainer Portal (Correction C)
+- **Scope**: Trainer profiles, availability, **3-level PT/Trainer model** (`trainer_assignments` `PRIMARY|SECONDARY`, `member_pt_packages.assigned_trainer_id`, `pt_sessions.trainer_id` supporting substitutes), `pt_plans`, `pt_session_ledger`, configurable 12h cancel cutoff (`site_settings`), `/portal/pt`, restricted `/trainer` portal, dynamic public `/trainers`.
+- **DB Changes**: `trainer_profiles`, `trainer_availability`, `trainer_assignments`, `pt_plans`, `member_pt_packages`, `pt_sessions`, `pt_session_ledger`.
+- **APIs**: `/trainers*`, `/admin/trainers`, `/pt/*`, `/admin/pt/*`, `/trainer/*`.
+- **Tests**: Trainer cross-client 403 test, financial field stripping check, substitute session coach test, double session completion idempotency test.
+- **DoD**: Journey 3 passes end-to-end.
+
+---
+
+## Phase 07 — Admin Operations Center & Internal CRM
+- **Scope**: Grouped 7-domain `/admin` sidebar, live Overview KPIs & queues scoped to **operational `branches`** only (separate screen for `marketing_locations`), Leads pipeline, Member CRM Timeline with visibility scopes (`ALL_STAFF` / `CRM_ADMIN` / `ADMIN_FINANCE`), retention segments, staff multi-role UI, `site_settings` policy editor, immutable `audit_logs` viewer. Wire public Contact / Book Tour / Footer Free Pass forms to `POST /leads/public`.
+- **DB Changes**: `leads`, `crm_activities`.
+- **APIs**: `/leads/public`, `/admin/crm/*`, `/admin/marketing-locations`, `/admin/branches`, `/admin/audit-logs`, `/admin/settings`.
+- **Tests**: Lead normalization & auto-conversion test, note visibility scope test, policy update audit log test.
+- **DoD**: Journey 5 & Journey 8 pass using real DB queries.
+
+---
+
+## Phase 08 — Store, Inventory & Unified POS
+- **Scope**: Seed 54+ existing shop products into DB + Supabase Storage images, Admin catalog/variants/inventory/order management, wire public `/shop` & `/cart` to backend reservation/checkout, build unified `/reception/pos` sharing the exact same `inventory_items` & `orders` tables (`channel: ONLINE | POS`).
+- **DB Changes**: `product_categories`, `products`, `product_variants`, `inventory_items`, `stock_movements`, `carts`, `cart_items`, `orders`, `order_items`.
+- **APIs**: `/store/*`, `/cart*`, `/orders/*`, `/admin/store/*`, `/admin/inventory/*`, `/admin/orders/*`, `/pos/sales`.
+- **Tests**: Concurrent online checkout + POS sale competing for last unit (exactly one wins, zero negative stock).
+- **DoD**: Journey 6 & Journey 7 pass end-to-end.
+
+---
+
+## Phase 09 — Classes, Notifications & Advanced Analytics
+- **Scope**: `class_types`, `class_schedules`, dated `class_instances`, `class_bookings` + waitlist auto-promotion, Resend + React Email templates (welcome, invite, payment, expiry warning, order status, PT/class reminder), in-app notifications & consent preferences, segmented reports (Membership, Attendance, Trainers, Store, Financial by `purpose`, CRM), optional PostHog (masked inputs).
+- **DB Changes**: `class_types`, `class_schedules`, `class_instances`, `class_bookings`, `notifications`, `email_delivery_logs`, `notification_preferences`.
+- **APIs**: `/classes/*`, `/admin/classes*`, `/notifications/me`, `/admin/reports/*`.
+- **Tests**: Class capacity race, waitlist promotion, marketing opt-out enforcement, revenue reconciliation test.
+- **DoD**: Zero hardcoded charts; reports reconcile exactly to ledger sums.
+
+---
+
+## Phase 10 — QA, Security Hardening, Performance Parity & Deployment
+- **Scope**: Complete Playwright E2E suite for all 8 journeys, security/RBAC audit, Chrome DevTools / Lighthouse / LCP / a11y audit, production deployment (Vercel + Render + Supabase + Resend), backup restore drill, runbook documentation.
+- **DoD**: CI green (typecheck + lint + unit + integration + E2E + build), zero critical/high findings, all secrets cleanly separated.
