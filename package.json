@@ -2,10 +2,20 @@
   "name": "rally-fitness-club-website",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:legacy": "vite",
+    "build:legacy": "vite build",
+    "preview:legacy": "vite preview",
+    "dev:web": "pnpm --filter @rally/web dev",
+    "build:web": "pnpm --filter @rally/web build",
+    "start:web": "pnpm --filter @rally/web start",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "check:all": "pnpm typecheck && pnpm lint && pnpm build:web"
   },
   "dependencies": {
     "@radix-ui/react-icons": "1.3.2",

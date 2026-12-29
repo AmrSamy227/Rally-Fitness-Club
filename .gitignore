@@ -1,8 +1,13 @@
 node_modules
 dist
+.next
+apps/web/.next
+apps/*/dist
+packages/*/dist
 .vercel
 *.local
 .DS_Store
 .agent
 .agent.zip
 *.zip
+*.tsbuildinfo

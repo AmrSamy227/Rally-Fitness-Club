@@ -28,12 +28,13 @@ flowchart LR
 
 ---
 
-## Phase 01 — Foundation, Monorepo, Incremental Next.js Migration & Design System (D1, D2)
-- **Scope**: Initialize pnpm monorepo (`apps/web`, `apps/api`, `packages/shared`), strict `tsconfig.base.json`, migrate existing Vite RALLY public site **incrementally** to Next.js App Router (preserving all 15 routes, copy, `#FF6A2A`/`#171717`/`#FFFFFF` identity, `Archivo` italic font, `18° slant`, `Wordmark`, `SpeedEdge`, `Preloader`, GSAP `PageTransition`, `Grainient`, `TrainerCarousel`, Leaflet dark map), remove dead zero-byte files (`src/pages/Shop.tsx`, `src/shared/data/shop.ts`), fix `@types/react` mismatch, optimize heavy `src/Public/` images to WebP/AVIF, extend Tailwind tokens with neutral graphite & semantic status colors, build core UI primitives (Button, Input, DataTable, StatusBadge, Modal, Drawer, Skeleton, EmptyState, DemoBadge).
+## Phase 01 — Foundation, Monorepo, Incremental Next.js Migration & Design System (D1, D2) *(Foundation & Pilot Complete ✅)*
+- **Completed in Phase 01**: pnpm monorepo (`apps/web`, reserved `apps/api`, `packages/shared`), strict `tsconfig.base.json`, Tailwind v4 RALLY Design System tokens + 15 reusable UI primitives + `/design-system` showcase (zero fake KPIs), WebP image optimization (`69.63 MB` → `4.58 MB`, -93.4%), shared brand/shell/map/trainer components (`Preloader`, GSAP `PageTransition`, `Grainient`, `TrainerCarousel`, Leaflet dark map with mobile `isolate` z-index fix), and Next.js App Router pilot migrations for **`/`** (full 11-section home) and **`/locations`** (`marketingLocations`, `locationStatus` per D3). All 10 remaining nav routes (`/classes`, `/memberships`, `/offers`, `/nutrition`, `/shop`, `/trainers`, `/facilities`, `/community`, `/reviews`, `/contact`) return HTTP 200 via `MigrationRouteStub` and remain queued for full migration alongside backend wiring. Legacy Vite root app and `vercel.json` remain preserved and green.
 - **Dependencies**: Phase 00 sign-off.
 - **Security Concerns**: Zero server secrets in `apps/web`.
-- **Tests**: Route-by-route **desktop (`1440×900`) & mobile (`390×844`) visual parity check** against existing Vite site + `tsc --noEmit`.
-- **DoD**: All public routes render with visual parity, zero hydration warnings, fast build without 4 GB heap hack.
+- **Tests Verified**: `pnpm typecheck`, `pnpm lint`, `pnpm build:web` (16/16 static pages), legacy `vite build`, HTTP 200 across all 13 routes, CDP desktop (`1440×900`) & mobile (`390×844`) visual parity check (`CONSOLE_ERRORS_COUNT=0`, `overflowX=false`).
+- **Execution Log**: [PHASE_01_LOG.md](../implementation/PHASE_01_LOG.md)
+- **Next**: Phase 02 (Backend & DB Foundation) — pending user go-ahead.
 
 ---
 

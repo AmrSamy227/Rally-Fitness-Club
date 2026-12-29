@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+/*
+ * RALLY Fitness Club Design System Tokens (Tailwind CSS v4)
+ * - Public marketing site: Flame (#FF6A2A) / Ink (#171717) / Paper (#FFFFFF) + 18° forward slant.
+ * - Operational portals (Admin, CRM, Store, Member, Trainer): calm neutral canvas/graphite surfaces
+ *   with Flame strictly as an accent and WCAG AA semantic status colors.
+ */
+@theme {
+  /* Core Brand Palette */
+  --color-flame: #ff6a2a;
+  --color-flame-hover: #e85a1c;
+  --color-ink: #171717;
+  --color-paper: #ffffff;
+
+  /* Calm Operational Neutral Ramp (Light & Dark Reception) */
+  --color-canvas: #f6f6f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #ecece9;
+  --color-graphite: #111111;
+  --color-graphite-card: #1a1a1a;
+  --color-graphite-muted: #262626;
+  --color-text-secondary: #525252;
+  --color-text-muted: #737373;
+
+  /* Semantic Status Tokens (WCAG AA contrast >= 4.5:1) */
+  --color-success: #15803d;
+  --color-success-bg: #ecfdf5;
+  --color-warning: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fef2f2;
+  --color-info: #1d4ed8;
+  --color-info-bg: #eff6ff;
+
+  /* Typography */
+  --font-sans: var(--font-archivo), 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), 'Archivo', 'Arial Black', sans-serif;
+
+  /* Brand Motion Curve */
+  --ease-run: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Colours that follow the tone of the block they sit in. */
+@theme inline {
+  --color-ground: var(--ground);
+  --color-fg: var(--fg);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-mark: var(--mark);
+  --color-on-mark: var(--on-mark);
+}
+
+@utility tone-ink {
+  --ground: #171717;
+  --fg: #ffffff;
+  --soft: rgb(255 255 255 / 0.76);
+  --line: rgb(255 255 255 / 0.2);
+  --mark: #ff6a2a;
+  --on-mark: #171717;
+  color: var(--fg);
+}
+
+@utility tone-paper {
+  --ground: #ffffff;
+  --fg: #171717;
+  --soft: rgb(23 23 23 / 0.76);
+  --line: rgb(23 23 23 / 0.18);
+  --mark: #ff6a2a;
+  --on-mark: #171717;
+  color: var(--fg);
+}
+
+@utility tone-flame {
+  --ground: #ff6a2a;
+  --outline-fill: #ffffff;
+  --fg: #171717;
+  --soft: rgb(23 23 23 / 0.9);
+  --line: rgb(23 23 23 / 0.32);
+  --mark: #171717;
+  --on-mark: #ffffff;
+  color: var(--fg);
+}
+
+/* Wide, heavy, italic: the voice of the hero wordmark. */
+@utility type-display {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+}
+
+/* Tighter italic: buttons, nav links, labels. */
+@utility type-label {
+  font-family: var(--font-display);
+  font-stretch: 112%;
+  font-weight: 750;
+  font-style: italic;
+  letter-spacing: -0.005em;
+}
+
+/* Outlined letters. White fill on flame ground so the word pops clearly. */
+@utility type-outline {
+  color: var(--outline-fill, var(--ground));
+  -webkit-text-stroke: 0.045em var(--fg);
+  paint-order: stroke fill;
+}
+
+/* The wordmark leans 18 degrees. So does every marketing edge and button. */
+@utility slant {
+  transform: skewX(-18deg);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.55;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--fg, #ff6a2a);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--color-flame);
+    color: var(--color-ink);
+  }
+}
+
+/* Dark theme filter applied only to OpenStreetMap tiles (keeps pins untouched) */
+.rally-dark-map.leaflet-container {
+  background: #171717;
+}
+
+.rally-dark-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(94%) saturate(25%);
+}
