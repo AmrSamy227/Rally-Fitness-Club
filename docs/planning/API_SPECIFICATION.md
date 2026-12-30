@@ -44,17 +44,21 @@
 | `GET` | `/members/:id` | Role-scoped detail (strips financial/CRM fields for `TRAINER`-only callers) | `members:read` or assigned `TRAINER` |
 | `PATCH` | `/members/:id` | Update permitted member record (audited) | `members:update` |
 
-### 2.4 Membership Plans, Benefits & Subscriptions (D4)
+### 2.4 Expanded Membership Catalog, Access Products & Subscriptions (D4)
 | Method | Endpoint | Purpose | Auth / Permission |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/membership-plans` | Public active plans + configurable benefits & entitlements | Public |
-| `POST/PATCH` | `/admin/membership-plans`, `/admin/benefits` | Configure plans (`TIME_BASED` \| `VISIT_BASED`) & benefits | `plans:manage` |
-| `GET` | `/subscriptions/me` | Current & historical subscriptions + visit ledger | `MEMBER` |
-| `POST` | `/subscriptions/checkout` | Guest/member checkout (`409 SIGN_IN_REQUIRED` if guest email matches existing `VERIFIED` account) | Public / Authenticated |
-| `POST` | `/subscriptions/me/renew` | Start renewal checkout | `MEMBER` |
-| `POST` | `/subscriptions/me/change-plan` | Upgrade (time-prorated OR visit-value rule per `site_settings`) or schedule downgrade | `MEMBER` |
-| `GET/POST` | `/admin/subscriptions` | Filter or manually assign subscriptions | `subscriptions:read` / `write` |
+| `GET` | `/membership-plans` | Public active plans + terms + entitlements (Pace/Stride/Sprint + activated access products; hides `DRAFT`/unpriced) | Public |
+| `GET` | `/addons` | Public active add-ons from `addon_catalog` | Public |
+| `GET` | `/promotions/active` | Active public offers (`is_demo` flagged) | Public |
+| `POST` | `/promotions/validate` | Validate promo code against plan type, plan code, min purchase, max discount, and `BONUS_MONTHS` incompatibility | Public (rate limited) |
+| `GET/POST/PATCH` | `/admin/benefits`, `/admin/membership-plans`, `/admin/membership-plans/:planId/terms`, `/admin/promotions` | Manage catalog plans (`TIME_BASED \| WEEKLY_PASS \| DAILY_PASS \| VISIT_BASED`), terms, prices, draft activation (requires non-null price >= 0), and promo eligibility | `plans:manage` / `promotions:manage` |
+| `GET` | `/subscriptions/me` | Current & historical subscriptions/access passes + immutable snapshot + visit balance & ledger | `MEMBER` |
+| `POST` | `/subscriptions/checkout` | Guest/member checkout (`Idempotency-Key` required; `409 SIGN_IN_REQUIRED` if guest email matches existing `VERIFIED` account; rejects `DRAFT`/unpriced items) | Public / Authenticated |
+| `POST` | `/subscriptions/me/renew` | Start renewal checkout (rejected on `DAILY_PASS`; `WEEKLY_PASS` never auto-renews) | `MEMBER` |
+| `POST` | `/subscriptions/me/change-plan` | Upgrade (time-prorated OR visit-value rule per `site_settings`) or schedule downgrade (TIME_BASED/VISIT_BASED) | `MEMBER` |
+| `GET/POST` | `/admin/subscriptions` | Filter or manually assign subscriptions/passes (including Reception POS) | `subscriptions:read` / `write` |
 | `POST` | `/admin/subscriptions/:id/status` | Suspend / reactivate / cancel / extend (reason required -> `AuditLog`) | `subscriptions:override` |
+| `POST` | `/admin/subscriptions/lifecycle-sweep` | Trigger idempotent `SCHEDULED -> ACTIVE` and `ACTIVE -> EXPIRED` transition sweep | `subscriptions:override` |
 | `GET` | `/admin/subscriptions/:id/visit-ledger` | Inspect immutable visit history | `subscriptions:read` |
 | `POST` | `/admin/subscriptions/:id/visit-adjustments` | Audited +/- visit adjustment or reversal | `subscriptions:override` |
 

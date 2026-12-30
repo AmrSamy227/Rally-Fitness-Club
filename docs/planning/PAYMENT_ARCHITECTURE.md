@@ -121,5 +121,7 @@ sequenceDiagram
 2. **Never auto-approve uploaded screenshots**: Manual InstaPay/bank receipts live in private bucket `payment-receipts` and remain `PENDING_VERIFICATION` until Finance/Admin approves with an audited reason.
 3. **Never store card numbers, CVVs, or PANs**.
 4. **Raw body HMAC verification** (`express.raw`) mounted specifically on `/api/v1/payments/webhooks/:provider`.
-5. **Separated revenue reporting** by `purpose` (`MEMBERSHIP` vs `PT_PACKAGE` vs `STORE_ORDER`/`POS_SALE` vs `ADDON`).
-6. **Hard-disable mock completion** (`POST /payments/:id/mock-complete`) whenever `PAYMENT_PROVIDER_DEFAULT !== 'mock'`.
+5. **Separated revenue reporting** by `purpose` (`MEMBERSHIP` vs `PT_PACKAGE` vs `STORE_ORDER`/`POS_SALE` vs `ADDON`) and explicit `is_simulated` flag so `DEMO SANDBOX` payments are never counted as real revenue.
+6. **Hard-disable mock completion** (`POST /payments/:id/mock-complete`) whenever `ALLOW_MOCK_PAYMENTS === 'false'` or `PAYMENT_PROVIDER_DEFAULT !== 'mock'`, and always reject non-`MOCK_SANDBOX` / non-simulated transactions with `403`.
+7. **Access Product & Promotion Guard**: Draft/inactive or unpriced access products (`WEEKLY_PASS`, `DAILY_PASS`, `VISIT_BASED`) cannot be purchased. Promotions enforce `applicable_plan_types`, `applicable_plan_codes`, `min_purchase_egp`, and `max_discount_egp`; `BONUS_MONTHS` is blocked on non-`TIME_BASED` products.
+8. **Unused-Visit Refund Cap**: Refunding a `VISIT_BASED` package defaults its maximum refundable amount to `round((visits_remaining / visits_total) * paid_amount)` unless an explicit owner override policy allows otherwise, and cumulative refunds can never exceed `payment.amount_egp`.
