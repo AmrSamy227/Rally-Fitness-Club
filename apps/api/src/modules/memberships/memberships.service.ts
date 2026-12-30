@@ -24,7 +24,7 @@ import type { AuthContext } from '../../middleware/auth'
 import { AppError } from '../../middleware/errors'
 import { recordAuditLog } from '../audit/audit.service'
 import { egpToPiasters, evaluatePromotionForPlan, piastersToEgp } from '../catalog/pricing'
-import { resolveOrCreateProvisionalGuest } from '../identity/identity.service'
+import { completeOnboarding, resolveOrCreateProvisionalGuest } from '../identity/identity.service'
 import { toVisitLedgerDto } from './access-engine.service'
 import { activateSubscriptionInTx } from './lifecycle.service'
 
@@ -216,6 +216,28 @@ export async function checkoutSubscription(
     memberId = auth.member.id
     memberNumber = auth.member.memberNumber
     identityStatus = auth.member.identityStatus
+  } else if (auth) {
+    if (!auth.emailVerified) {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Verify your email address before completing checkout under your signed-in account.',
+      )
+    }
+    const onboarded = await completeOnboarding(
+      prisma,
+      auth,
+      {
+        fullName: input.guest?.fullName ?? auth.email.split('@')[0] ?? 'RALLY Member',
+        phone: input.guest?.phone,
+        homeBranchId: branch.id,
+        marketingConsent: input.guest?.marketingConsent,
+      },
+      options.requestId,
+    )
+    memberId = onboarded.id
+    memberNumber = onboarded.memberNumber
+    identityStatus = onboarded.identityStatus
   } else if (input.guest) {
     const guestResult = await resolveOrCreateProvisionalGuest(
       prisma,

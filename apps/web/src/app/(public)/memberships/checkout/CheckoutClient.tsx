@@ -19,6 +19,7 @@ import {
   completeMockPaymentRemote,
   fetchOperationalBranches,
   fetchPublicPlans,
+  pollPaymentStatusRemote,
   submitSubscriptionCheckout,
   uploadManualReceiptRemote,
   validatePromoRemote,
@@ -51,7 +52,7 @@ export function CheckoutClient() {
   const [signInRequired, setSignInRequired] = useState(false)
   const [checkout, setCheckout] = useState<CheckoutResultDto | null>(null)
   const [receiptRef, setReceiptRef] = useState('')
-  const [actionDone, setActionDone] = useState<string | null>(null)
+  const [actionResult, setActionResult] = useState<{ status: string; message: string } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -162,13 +163,26 @@ export function CheckoutClient() {
     setLoading(true)
     setError(null)
     try {
-      const updated = await completeMockPaymentRemote({
+      await completeMockPaymentRemote({
         paymentId: checkout.payment.id,
         outcome,
         checkoutToken: checkout.checkoutToken,
         accessToken,
       })
-      setActionDone(`Demo sandbox payment recorded as ${updated.status}.`)
+      // Always confirm final status via read-only server polling endpoint
+      const verified = await pollPaymentStatusRemote({
+        paymentId: checkout.payment.id,
+        checkoutToken: checkout.checkoutToken,
+        accessToken,
+      })
+      setCheckout((prev) => (prev ? { ...prev, payment: verified } : prev))
+      setActionResult({
+        status: verified.status,
+        message:
+          verified.status === 'SUCCEEDED'
+            ? 'Demo sandbox payment confirmed (SUCCEEDED). Your subscription is now active.'
+            : `Demo sandbox payment ended as ${verified.status}. Your subscription remains unpaid.`,
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Mock completion failed.')
     } finally {
@@ -189,7 +203,11 @@ export function CheckoutClient() {
         checkoutToken: checkout.checkoutToken,
         accessToken,
       })
-      setActionDone(`Transfer proof submitted. Payment status: ${updated.status}.`)
+      setCheckout((prev) => (prev ? { ...prev, payment: updated } : prev))
+      setActionResult({
+        status: updated.status,
+        message: `Transfer proof submitted. Payment status: ${updated.status}. Finance approval is required before activation.`,
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Receipt submission failed.')
     } finally {
@@ -248,11 +266,31 @@ export function CheckoutClient() {
               </div>
             )}
 
-            {actionDone ? (
-              <div className="space-y-3 rounded-md border border-success/30 bg-success-bg p-4 text-sm text-success">
-                <p>{actionDone}</p>
+            {actionResult ? (
+              <div
+                className={`space-y-3 rounded-md border p-4 text-sm ${
+                  actionResult.status === 'SUCCEEDED'
+                    ? 'border-success/30 bg-success-bg text-success'
+                    : actionResult.status === 'PENDING_VERIFICATION'
+                      ? 'border-warning/30 bg-warning-bg text-warning'
+                      : 'border-danger/30 bg-danger-bg text-danger'
+                }`}
+              >
+                <p>{actionResult.message}</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button href="/portal" variant="primary" size="sm">
+                  {actionResult.status !== 'SUCCEEDED' && actionResult.status !== 'PENDING_VERIFICATION' && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setCheckout(null)
+                        setActionResult(null)
+                      }}
+                    >
+                      Start new checkout
+                    </Button>
+                  )}
+                  <Button href="/portal" variant={actionResult.status === 'SUCCEEDED' ? 'primary' : 'neutral'} size="sm">
                     Open Portal
                   </Button>
                   <Button href="/memberships" variant="neutral" size="sm">

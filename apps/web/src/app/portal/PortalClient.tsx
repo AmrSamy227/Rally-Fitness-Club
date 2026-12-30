@@ -12,8 +12,13 @@ import type {
 
 import { Wordmark } from '@/components/brand/Wordmark'
 import { Badge, Button, DemoBadge, ErrorState, Skeleton, StatusBadge } from '@/components/ui'
-import { apiFetch, isApiConfigured } from '@/lib/api'
-import { fetchOwnPayments, fetchOwnSubscriptions } from '@/lib/api/memberships'
+import { isApiConfigured } from '@/lib/api'
+import {
+  claimProvisionalRemote,
+  fetchAuthMe,
+  fetchOwnPayments,
+  fetchOwnSubscriptions,
+} from '@/lib/api/memberships'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 
 type PortalClientProps = {
@@ -30,70 +35,81 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
   const [payments, setPayments] = useState<PaymentTransactionDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [claimMessage, setClaimMessage] = useState<string | null>(null)
+  const [claiming, setClaiming] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
 
-  useEffect(() => {
-    let active = true
+  async function refreshPortal() {
+    if (!isApiConfigured()) {
+      setError('NEXT_PUBLIC_API_URL is not configured. Showing Supabase session only.')
+      setLoading(false)
+      return
+    }
+    try {
+      const supabase = createSupabaseBrowserClient()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
 
-    async function loadPortalData() {
-      if (!isApiConfigured()) {
-        if (active) {
-          setError('NEXT_PUBLIC_API_URL is not configured. Showing Supabase session only.')
-          setLoading(false)
-        }
+      if (!session?.access_token) {
+        setError('Session access token is unavailable. Please sign in again.')
+        setLoading(false)
         return
       }
 
-      try {
-        const supabase = createSupabaseBrowserClient()
-        const {
-          data: { session },
-        } = await supabase.auth.getSession()
+      const authMe = await fetchAuthMe(session.access_token)
+      if (!authMe) return
+      setMe(authMe)
 
-        if (!session?.access_token) {
-          if (active) {
-            setError('Session access token is unavailable. Please sign in again.')
-            setLoading(false)
-          }
-          return
+      if (authMe.member) {
+        const [subData, payData] = await Promise.all([
+          fetchOwnSubscriptions(session.access_token).catch(() => null),
+          fetchOwnPayments(session.access_token).catch(() => null),
+        ])
+        if (subData) {
+          setSubscriptions(subData.subscriptions)
+          setVisitLedger(subData.visitLedger)
         }
-
-        const res = await apiFetch<AuthMeDto>('/api/v1/auth/me', {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        })
-        if (!active) return
-        setMe(res.data)
-
-        if (res.data.member) {
-          const [subData, payData] = await Promise.all([
-            fetchOwnSubscriptions(session.access_token).catch(() => null),
-            fetchOwnPayments(session.access_token).catch(() => null),
-          ])
-          if (!active) return
-          if (subData) {
-            setSubscriptions(subData.subscriptions)
-            setVisitLedger(subData.visitLedger)
-          }
-          if (payData) {
-            setPayments(payData)
-          }
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : 'Unable to reach RALLY API.')
-        }
-      } finally {
-        if (active) {
-          setLoading(false)
+        if (payData) {
+          setPayments(payData)
         }
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reach RALLY API.')
+    } finally {
+      setLoading(false)
     }
+  }
 
-    void loadPortalData()
-    return () => {
-      active = false
-    }
+  useEffect(() => {
+    void refreshPortal()
   }, [])
+
+  async function handleClaimGuest() {
+    setClaiming(true)
+    setClaimMessage(null)
+    setError(null)
+    try {
+      const supabase = createSupabaseBrowserClient()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.access_token) {
+        setError('Please sign in again to claim your guest membership.')
+        return
+      }
+      const claimed = await claimProvisionalRemote(session.access_token)
+      setClaimMessage(`Linked guest profile ${claimed.memberNumber} to your verified account.`)
+      setLoading(true)
+      await refreshPortal()
+    } catch (err) {
+      setClaimMessage(
+        err instanceof Error ? err.message : 'No matching provisional guest profile was found.',
+      )
+    } finally {
+      setClaiming(false)
+    }
+  }
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -177,6 +193,25 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
                     <Badge tone="neutral">No profiles linked yet</Badge>
                   )}
                 </div>
+
+                {!me.member && emailVerified && (
+                  <div className="rounded-lg border border-info/25 bg-info-bg p-4 text-sm">
+                    <p className="font-medium text-ink">Purchased a membership or pass as a guest?</p>
+                    <p className="mt-1 text-xs text-text-secondary">
+                      Link any provisional guest profile matching your verified email address.
+                    </p>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="mt-3"
+                      loading={claiming}
+                      onClick={handleClaimGuest}
+                    >
+                      Claim Guest Membership
+                    </Button>
+                    {claimMessage && <p className="mt-2 text-xs text-ink">{claimMessage}</p>}
+                  </div>
+                )}
 
                 {me.member && (
                   <div className="rounded-lg border border-ink/10 bg-canvas p-4 text-sm">

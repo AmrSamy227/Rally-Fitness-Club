@@ -1,6 +1,8 @@
 import type {
   AddonCatalogDto,
+  AuthMeDto,
   CheckoutResultDto,
+  MemberProfileDto,
   MembershipPlanDto,
   PaymentTransactionDto,
   PromotionDto,
@@ -153,6 +155,45 @@ export async function fetchOwnPayments(accessToken: string) {
   const res = await apiFetch<PaymentTransactionDto[]>('/payments/me', {
     baseUrl,
     headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  return res.data
+}
+
+export async function fetchAuthMe(accessToken: string) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) return null
+  const res = await apiFetch<AuthMeDto>('/auth/me', {
+    baseUrl,
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  return res.data
+}
+
+export async function claimProvisionalRemote(accessToken: string, email?: string) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) throw new Error('API URL is not configured.')
+  const res = await apiFetch<MemberProfileDto>('/auth/claim-provisional', {
+    baseUrl,
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: email ? { email } : {},
+  })
+  return res.data
+}
+
+export async function pollPaymentStatusRemote(params: {
+  paymentId: string
+  checkoutToken?: string
+  accessToken?: string
+}) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) throw new Error('API URL is not configured.')
+  const headers: Record<string, string> = {}
+  if (params.accessToken) headers.Authorization = `Bearer ${params.accessToken}`
+  if (params.checkoutToken) headers['X-Checkout-Token'] = params.checkoutToken
+  const res = await apiFetch<PaymentTransactionDto>(`/payments/${params.paymentId}/status`, {
+    baseUrl,
+    headers,
   })
   return res.data
 }
