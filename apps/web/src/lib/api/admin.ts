@@ -10,6 +10,7 @@ import type {
   RoleWithPermissionsDto,
   SiteSettingDto,
   StaffProfileDto,
+  SubscriptionDto,
 } from '@rally/shared'
 
 import { apiFetch } from './client'
@@ -103,6 +104,22 @@ export async function updateAdminLead(
   const res = await apiFetch<LeadDto>(`/admin/crm/leads/${leadId}`, {
     baseUrl,
     method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: payload,
+  })
+  return res.data
+}
+
+export async function assignAdminLead(
+  accessToken: string,
+  leadId: string,
+  payload: { assignedStaffId: string | null; reason?: string },
+) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) throw new Error('NEXT_PUBLIC_API_URL is not configured.')
+  const res = await apiFetch<LeadDto>(`/admin/crm/leads/${leadId}/assign`, {
+    baseUrl,
+    method: 'POST',
     headers: authHeaders(accessToken),
     body: payload,
   })
@@ -277,6 +294,33 @@ export async function fetchAdminAuditLogs(
   const res = await apiFetch<AuditLogDto[]>(`/admin/audit-logs${qs ? `?${qs}` : ''}`, {
     baseUrl,
     headers: authHeaders(accessToken),
+  })
+  return res.data
+}
+
+export async function fetchAdminSubscriptions(accessToken: string, status?: string) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) return null
+  const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+  const res = await apiFetch<SubscriptionDto[]>(`/admin/subscriptions${qs}`, {
+    baseUrl,
+    headers: authHeaders(accessToken),
+  })
+  return res.data
+}
+
+export async function updateAdminSubscriptionStatus(
+  accessToken: string,
+  subscriptionId: string,
+  payload: { action: 'SUSPEND' | 'REACTIVATE' | 'CANCEL' | 'EXTEND'; reason: string; extendDays?: number },
+) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) throw new Error('NEXT_PUBLIC_API_URL is not configured.')
+  const res = await apiFetch<SubscriptionDto>(`/admin/subscriptions/${subscriptionId}/status`, {
+    baseUrl,
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: payload,
   })
   return res.data
 }

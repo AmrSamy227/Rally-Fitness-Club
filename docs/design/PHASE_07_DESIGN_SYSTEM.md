@@ -15,3 +15,7 @@
 ## 2. Layout & Responsive Rules
 - Desktop (`lg+`): Fixed 248px Ink (`#171717`) sidebar + scrollable operational canvas (`max-w-7xl`).
 - Tablet & Mobile (`< lg`): Collapsible slide-over navigation drawer, stacked KPI grids, `overflow-x-auto` tables, touch-friendly `>= 40px` controls.
+
+## 3. Persisted Design System Files
+- Reconciled `design-system/rally-admin/MASTER.md`, `design-system/rally-admin/tokens.css`, and `design-system/rally-admin/tokens.json` to match RALLY's canonical `#FF6A2A` Flame, `#171717` Ink, `#FFFFFF` Paper, `#F6F6F5` Canvas, and `Archivo` typography.
+- Sidebar domain `3. Memberships` routes to `/admin/memberships` (`subscriptions:read` / `subscriptions:manage`).

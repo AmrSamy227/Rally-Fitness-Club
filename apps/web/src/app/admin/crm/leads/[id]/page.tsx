@@ -2,14 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import type { CrmActivityDto, LeadDto } from '@rally/shared'
+import type { CrmActivityDto, LeadDto, StaffProfileDto } from '@rally/shared'
 import { CRM_ACTIVITY_TYPES, LEAD_STATUSES, NOTE_VISIBILITIES } from '@rally/shared'
 
 import { Badge, Button, ErrorState, Input, Select, Skeleton, StatusBadge, Textarea } from '@/components/ui'
 import {
   addAdminLeadActivity,
+  assignAdminLead,
   convertAdminLead,
   fetchAdminLeadDetail,
+  fetchAdminStaffList,
   updateAdminLead,
 } from '@/lib/api/admin'
 import { AdminShell } from '../../../_components/AdminShell'
@@ -17,6 +19,7 @@ import { AdminShell } from '../../../_components/AdminShell'
 function LeadDetailContent({ accessToken, leadId }: { accessToken: string; leadId: string }) {
   const [lead, setLead] = useState<LeadDto | null>(null)
   const [activities, setActivities] = useState<CrmActivityDto[]>([])
+  const [staffList, setStaffList] = useState<StaffProfileDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -30,11 +33,15 @@ function LeadDetailContent({ accessToken, leadId }: { accessToken: string; leadI
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchAdminLeadDetail(accessToken, leadId)
+      const [res, staff] = await Promise.all([
+        fetchAdminLeadDetail(accessToken, leadId),
+        fetchAdminStaffList(accessToken).catch(() => null),
+      ])
       if (res) {
         setLead(res.lead)
         setActivities(res.activities)
       }
+      if (staff) setStaffList(staff.filter((s) => s.status === 'ACTIVE'))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load lead.')
     } finally {
@@ -45,6 +52,23 @@ function LeadDetailContent({ accessToken, leadId }: { accessToken: string; leadI
   useEffect(() => {
     void load()
   }, [load])
+
+  async function handleAssignChange(staffId: string) {
+    if (!lead) return
+    setBusy(true)
+    setError(null)
+    try {
+      await assignAdminLead(accessToken, lead.id, {
+        assignedStaffId: staffId || null,
+        reason: 'Assigned from Admin CRM lead detail',
+      })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to assign lead.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function handleStatusChange(nextStatus: string) {
     if (!lead) return
@@ -120,6 +144,19 @@ function LeadDetailContent({ accessToken, leadId }: { accessToken: string; leadI
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {staffList.length > 0 && (
+              <Select
+                value={lead.assignedStaffId ?? ''}
+                onChange={(e) => void handleAssignChange(e.target.value)}
+                disabled={busy}
+                aria-label="Assigned staff"
+              >
+                <option value="">Unassigned</option>
+                {staffList.map((s) => (
+                  <option key={s.id} value={s.id}>{s.fullName}</option>
+                ))}
+              </Select>
+            )}
             {lead.status !== 'CONVERTED' && (
               <>
                 <Select

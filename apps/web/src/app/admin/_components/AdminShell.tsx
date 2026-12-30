@@ -48,7 +48,7 @@ const ADMIN_DOMAINS: NavDomain[] = [
   {
     domain: '3. Memberships',
     items: [
-      { label: 'Plans & Catalog', href: '/memberships', permission: 'plans:manage', icon: CreditCard },
+      { label: 'Subscriptions & Passes', href: '/admin/memberships', permission: 'subscriptions:read', icon: CreditCard },
     ],
   },
   {

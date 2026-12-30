@@ -1,41 +1,23 @@
-/* Design Tokens - Auto-generated */
-/* Do not edit directly - modify tokens.json instead */
-
-/* === PRIMITIVES === */
+/* RALLY Admin Design Tokens — Reconciled with apps/web/src/app/globals.css */
 :root {
-
-}
-
-/* === SEMANTIC === */
-:root {
-  --color-primary: #1E293B;
-  --color-on-primary: #FFFFFF;
-  --color-secondary: #334155;
-  --color-on-secondary: #FFFFFF;
-  --color-accent: #22C55E;
-  --color-on-accent: #0F172A;
-  --color-background: #0F172A;
-  --color-foreground: #F8FAFC;
-  --color-card: #1B2336;
-  --color-card-foreground: #F8FAFC;
-  --color-muted: #272F42;
-  --color-muted-foreground: #94A3B8;
-  --color-border: #475569;
-  --color-destructive: #EF4444;
-  --color-on-destructive: #000000;
-  --color-ring: #FFFFFF;
-  --font-heading: "Fira Code", monospace;
-  --font-body: "Fira Sans", sans-serif;
-  --space-xs: 2px;
-  --space-sm: 4px;
-  --space-md: 8px;
-  --space-lg: 12px;
-  --space-xl: 16px;
-  --space-2xl: 24px;
-  --space-3xl: 32px;
-}
-
-/* === COMPONENTS === */
-:root {
-
+  --color-flame: #ff6a2a;
+  --color-flame-hover: #e85a1c;
+  --color-ink: #171717;
+  --color-paper: #ffffff;
+  --color-canvas: #f6f6f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #ecece9;
+  --color-text-secondary: #525252;
+  --color-text-muted: #737373;
+  --color-success: #15803d;
+  --color-success-bg: #ecfdf5;
+  --color-warning: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fef2f2;
+  --color-info: #1d4ed8;
+  --color-info-bg: #eff6ff;
+  --font-sans: var(--font-archivo), 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), 'Archivo', 'Arial Black', sans-serif;
+  --ease-run: cubic-bezier(0.23, 1, 0.32, 1);
 }

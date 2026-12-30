@@ -30,9 +30,11 @@
 
 ## 4. Frontend (`/admin` Workspace — RALLY Club Pulse)
 - Protected `/admin` layout (`AdminLayout` + `middleware.ts`) + permission-aware 7-domain `AdminShell` + accessible `TrendChart` + GSAP staggered reveal.
-- Pages implemented: `/admin`, `/admin/crm/leads`, `/admin/crm/leads/[id]`, `/admin/members`, `/admin/members/[id]`, `/admin/staff`, `/admin/branches`, `/admin/settings`, `/admin/audit`, `/admin/reports`.
+- Pages implemented: `/admin`, `/admin/crm/leads`, `/admin/crm/leads/[id]`, `/admin/members`, `/admin/members/[id]`, `/admin/memberships`, `/admin/staff`, `/admin/branches`, `/admin/settings`, `/admin/audit`, `/admin/reports`.
+- Lead Assignment dropdown added to `/admin/crm/leads/[id]`; `design-system/rally-admin/{MASTER.md,tokens.css,tokens.json}` reconciled to RALLY's canonical identity (`#FF6A2A` / `#171717` / `#FFFFFF` / `#F6F6F5` / `Archivo`).
 - Existing UI preserved: only `PortalClient.tsx` received a permission-gated `Admin Center` link.
 
 ## 5. Verification & Remote Status
-- `pnpm db:migrate:verify` (PG 19): **9/9 Vitest suites (48/48 tests)**, `typecheck`, `lint`, `build:api`, and `build:web` passed.
+- `pnpm db:migrate:verify` (PG 19): **9/9 Vitest suites (48/48 tests)**, `typecheck`, `lint`, `build:api`, and `build:web` (`22/22` static + SSR routes) passed.
+- **Authenticated Chrome Browser Acceptance**: Passed across all 9 `/admin` sidebar routes, CRM lifecycle (create -> assign -> activity/follow-up -> status -> convert + duplicate protection), Member 360°, `/admin/memberships`, `/admin/settings` + `/admin/audit` (`SITE_SETTING_UPDATED`), `/admin/branches`, responsive viewports (`1440px`, `1024px`, `768px`, `375px` mobile drawer, zero horizontal overflow), GSAP + `prefers-reduced-motion: reduce`, with 0 app console errors and 0 failed network requests. Synthetic test data and ephemeral staff account were cleaned up afterward.
 - **Remote Supabase (`pgigibkumyxqkcjaanum`)**: Migrations 1–5 applied; **Migrations 6, 7, 8 & 9 NOT applied remotely**.
