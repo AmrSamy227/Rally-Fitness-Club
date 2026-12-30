@@ -24,18 +24,63 @@ export type StaffStatus = (typeof STAFF_STATUSES)[number]
 export const LOCATION_STATUSES = ['OPEN', 'COMING_SOON', 'PROPOSED'] as const
 export type LocationStatus = (typeof LOCATION_STATUSES)[number]
 
-export const PLAN_TYPES = ['TIME_BASED', 'VISIT_BASED'] as const
+export const PLAN_TYPES = ['TIME_BASED', 'WEEKLY_PASS', 'DAILY_PASS', 'VISIT_BASED'] as const
 export type PlanType = (typeof PLAN_TYPES)[number]
+
+export const CATALOG_STATUSES = ['DRAFT', 'ACTIVE', 'ARCHIVED'] as const
+export type CatalogStatus = (typeof CATALOG_STATUSES)[number]
+
+export const BILLING_PERIODS = ['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL', 'CUSTOM'] as const
+export type BillingPeriod = (typeof BILLING_PERIODS)[number]
+
+export const DAILY_VALIDITY_MODES = ['BUSINESS_DAY', 'ROLLING_24H'] as const
+export type DailyValidityMode = (typeof DAILY_VALIDITY_MODES)[number]
+
+export const ACTIVATION_POLICIES = [
+  'IMMEDIATE_ON_PAYMENT',
+  'SCHEDULED_START',
+  'FIRST_CHECKIN',
+] as const
+export type ActivationPolicy = (typeof ACTIVATION_POLICIES)[number]
+
+export const CLASS_ELIGIBILITY_MODES = ['NONE', 'LIMITED', 'UNLIMITED'] as const
+export type ClassEligibilityMode = (typeof CLASS_ELIGIBILITY_MODES)[number]
 
 export const SUBSCRIPTION_STATUSES = [
   'PENDING_PAYMENT',
+  'PAID',
   'SCHEDULED',
   'ACTIVE',
+  'EXHAUSTED',
   'EXPIRED',
   'SUSPENDED',
   'CANCELLED',
+  'REFUNDED',
 ] as const
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number]
+
+export const ADDON_STATUSES = [
+  'PENDING_PAYMENT',
+  'ACTIVE',
+  'USED',
+  'EXPIRED',
+  'CANCELLED',
+] as const
+export type AddonStatus = (typeof ADDON_STATUSES)[number]
+
+export const VISIT_LEDGER_ENTRY_TYPES = [
+  'ALLOCATION',
+  'CHECKIN_DEBIT',
+  'ADMIN_ADJUSTMENT',
+  'REVERSAL',
+] as const
+export type VisitLedgerEntryType = (typeof VISIT_LEDGER_ENTRY_TYPES)[number]
+
+export const PROMOTION_SCOPES = ['MEMBERSHIP', 'PT', 'STORE', 'ALL'] as const
+export type PromotionScope = (typeof PROMOTION_SCOPES)[number]
+
+export const DISCOUNT_TYPES = ['PERCENT', 'FIXED_EGP', 'BONUS_MONTHS'] as const
+export type DiscountType = (typeof DISCOUNT_TYPES)[number]
 
 export const PAYMENT_PURPOSES = [
   'MEMBERSHIP',
@@ -55,6 +100,16 @@ export const PAYMENT_PROVIDERS = [
 ] as const
 export type PaymentProviderKey = (typeof PAYMENT_PROVIDERS)[number]
 
+export const PAYMENT_METHODS = [
+  'CARD',
+  'WALLET',
+  'INSTAPAY',
+  'BANK_TRANSFER',
+  'CASH',
+  'DEMO_SIM',
+] as const
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
+
 export const PAYMENT_STATUSES = [
   'PENDING',
   'PENDING_VERIFICATION',
@@ -65,6 +120,9 @@ export const PAYMENT_STATUSES = [
   'PARTIALLY_REFUNDED',
 ] as const
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
+
+export const REFUND_STATUSES = ['REQUESTED', 'SUCCEEDED', 'FAILED'] as const
+export type RefundStatus = (typeof REFUND_STATUSES)[number]
 
 export const ORDER_CHANNELS = ['ONLINE', 'POS'] as const
 export type OrderChannel = (typeof ORDER_CHANNELS)[number]

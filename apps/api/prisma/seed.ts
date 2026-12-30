@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import { PrismaClient, type Prisma } from '@prisma/client'
 import { PERMISSION_KEYS, type LocationStatus, type PermissionKey, type RoleKey } from '@rally/shared'
+import { seedMembershipCatalog } from './seed-catalog'
 
 const ROLE_DEFINITIONS: Array<{ key: RoleKey; label: string; description: string }> = [
   { key: 'OWNER_SUPER_ADMIN', label: 'Owner / Super Admin', description: 'Full platform access including billing, staff, roles, audit, and overrides.' },
@@ -342,6 +343,8 @@ export async function runSeed(prisma: PrismaClient) {
     })
   }
 
+  const catalogCounts = await seedMembershipCatalog(prisma)
+
   return {
     branches: await prisma.branch.count(),
     marketingLocations: await prisma.marketingLocation.count(),
@@ -349,6 +352,7 @@ export async function runSeed(prisma: PrismaClient) {
     permissions: await prisma.permission.count(),
     rolePermissions: await prisma.rolePermission.count(),
     siteSettings: await prisma.siteSetting.count(),
+    ...catalogCounts,
   }
 }
 

@@ -61,6 +61,157 @@ enum OverrideEffect {
   @@map("override_effect")
 }
 
+enum PlanType {
+  TIME_BASED
+  WEEKLY_PASS
+  DAILY_PASS
+  VISIT_BASED
+
+  @@map("plan_type")
+}
+
+enum CatalogStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+
+  @@map("catalog_status")
+}
+
+enum BillingPeriod {
+  MONTHLY
+  QUARTERLY
+  SEMIANNUAL
+  ANNUAL
+  CUSTOM
+
+  @@map("billing_period")
+}
+
+enum DailyValidityMode {
+  BUSINESS_DAY
+  ROLLING_24H
+
+  @@map("daily_validity_mode")
+}
+
+enum ActivationPolicy {
+  IMMEDIATE_ON_PAYMENT
+  SCHEDULED_START
+  FIRST_CHECKIN
+
+  @@map("activation_policy")
+}
+
+enum ClassEligibilityMode {
+  NONE
+  LIMITED
+  UNLIMITED
+
+  @@map("class_eligibility_mode")
+}
+
+enum SubscriptionStatus {
+  PENDING_PAYMENT
+  PAID
+  SCHEDULED
+  ACTIVE
+  EXHAUSTED
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+  REFUNDED
+
+  @@map("subscription_status")
+}
+
+enum AddonStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  USED
+  EXPIRED
+  CANCELLED
+
+  @@map("addon_status")
+}
+
+enum VisitLedgerEntryType {
+  ALLOCATION
+  CHECKIN_DEBIT
+  ADMIN_ADJUSTMENT
+  REVERSAL
+
+  @@map("visit_ledger_entry_type")
+}
+
+enum PromotionScope {
+  MEMBERSHIP
+  PT
+  STORE
+  ALL
+
+  @@map("promotion_scope")
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED_EGP
+  BONUS_MONTHS
+
+  @@map("discount_type")
+}
+
+enum PaymentPurpose {
+  MEMBERSHIP
+  PT_PACKAGE
+  STORE_ORDER
+  POS_SALE
+  ADDON
+
+  @@map("payment_purpose")
+}
+
+enum PaymentProvider {
+  MOCK_SANDBOX
+  PAYMOB
+  KASHIER
+  MANUAL_TRANSFER
+  RECEPTION_POS
+
+  @@map("payment_provider")
+}
+
+enum PaymentMethod {
+  CARD
+  WALLET
+  INSTAPAY
+  BANK_TRANSFER
+  CASH
+  DEMO_SIM
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  PENDING
+  PENDING_VERIFICATION
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+
+  @@map("payment_status")
+}
+
+enum RefundStatus {
+  REQUESTED
+  SUCCEEDED
+  FAILED
+
+  @@map("refund_status")
+}
+
 model Branch {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code          String   @unique
@@ -76,10 +227,13 @@ model Branch {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  marketingLocation MarketingLocation?
-  auditLogs         AuditLog[]
-  memberProfiles    MemberProfile[]
-  staffProfiles     StaffProfile[]
+  marketingLocation   MarketingLocation?
+  auditLogs           AuditLog[]
+  memberProfiles      MemberProfile[]
+  staffProfiles       StaffProfile[]
+  subscriptions       Subscription[]
+  memberAddons        MemberAddon[]
+  paymentTransactions PaymentTransaction[]
 
   @@index([isActive], map: "idx_branches_is_active")
   @@map("branches")
@@ -223,7 +377,12 @@ model MemberProfile {
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  homeBranch Branch? @relation(fields: [homeBranchId], references: [id], onDelete: SetNull)
+  homeBranch          Branch?              @relation(fields: [homeBranchId], references: [id], onDelete: SetNull)
+  subscriptions       Subscription[]
+  memberAddons        MemberAddon[]
+  visitBalances       VisitBalance[]
+  visitLedgerEntries  VisitLedger[]
+  paymentTransactions PaymentTransaction[]
 
   @@index([homeBranchId], map: "idx_member_profiles_home_branch_id")
   @@index([identityStatus], map: "idx_member_profiles_identity_status")
@@ -247,6 +406,9 @@ model StaffProfile {
   assignedStaffRoles  StaffRole[]               @relation("StaffRoleAssigner")
   permissionOverrides StaffPermissionOverride[] @relation("StaffOverrideTarget")
   updatedOverrides    StaffPermissionOverride[] @relation("StaffOverrideUpdater")
+  visitLedgerActions  VisitLedger[]             @relation("VisitLedgerActor")
+  verifiedPayments    PaymentTransaction[]      @relation("PaymentVerifier")
+  initiatedRefunds    Refund[]                  @relation("RefundInitiator")
 
   @@index([defaultBranchId], map: "idx_staff_profiles_default_branch_id")
   @@index([status], map: "idx_staff_profiles_status")
@@ -285,4 +447,361 @@ model StaffPermissionOverride {
   @@index([permissionId], map: "idx_staff_permission_overrides_permission_id")
   @@index([updatedByStaffId], map: "idx_staff_permission_overrides_updated_by")
   @@map("staff_permission_overrides")
+}
+
+// ============================================================
+// Phase 04 — Expanded Membership Catalog, Access & Payments
+// ============================================================
+
+model Benefit {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code            String   @unique
+  name            String
+  groupName       String   @map("group_name")
+  description     String   @default("")
+  requiresAmenity String?  @map("requires_amenity")
+  isActive        Boolean  @default(true) @map("is_active")
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  planEntitlements PlanEntitlement[]
+
+  @@index([groupName, sortOrder], map: "idx_benefits_group_sort")
+  @@map("benefits")
+}
+
+model MembershipPlan {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                  String               @unique
+  name                  String
+  tagline               String               @default("")
+  description           String               @default("")
+  planType              PlanType             @map("plan_type")
+  catalogStatus         CatalogStatus        @default(DRAFT) @map("catalog_status")
+  dailyValidityMode     DailyValidityMode?   @map("daily_validity_mode")
+  activationPolicy      ActivationPolicy     @default(IMMEDIATE_ON_PAYMENT) @map("activation_policy")
+  classEligibilityMode  ClassEligibilityMode @default(NONE) @map("class_eligibility_mode")
+  autoRenewAllowed      Boolean              @default(false) @map("auto_renew_allowed")
+  sameDayReentryAllowed Boolean              @default(false) @map("same_day_reentry_allowed")
+  allowedBranchIds      String[]             @default([]) @map("allowed_branch_ids") @db.Uuid
+  isFeatured            Boolean              @default(false) @map("is_featured")
+  isPublic              Boolean              @default(false) @map("is_public")
+  isActive              Boolean              @default(false) @map("is_active")
+  isDemo                Boolean              @default(false) @map("is_demo")
+  sortOrder             Int                  @default(0) @map("sort_order")
+  termsJson             Json                 @default("{}") @map("terms_json")
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  terms         MembershipPlanTerm[]
+  entitlements  PlanEntitlement[]
+  subscriptions Subscription[]
+
+  @@index([isPublic, isActive, sortOrder], map: "idx_membership_plans_public_active_sort")
+  @@index([planType], map: "idx_membership_plans_type")
+  @@map("membership_plans")
+}
+
+model MembershipPlanTerm {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  planId         String        @map("plan_id") @db.Uuid
+  termCode       String        @map("term_code")
+  label          String
+  billingPeriod  BillingPeriod @default(CUSTOM) @map("billing_period")
+  durationDays   Int?          @map("duration_days")
+  includedVisits Int?          @map("included_visits")
+  priceEgp       Decimal?      @map("price_egp") @db.Decimal(10, 2)
+  promoPriceEgp  Decimal?      @map("promo_price_egp") @db.Decimal(10, 2)
+  isActive       Boolean       @default(false) @map("is_active")
+  isPublic       Boolean       @default(false) @map("is_public")
+  isDemo         Boolean       @default(false) @map("is_demo")
+  sortOrder      Int           @default(0) @map("sort_order")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  plan          MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  subscriptions Subscription[]
+
+  @@unique([planId, termCode], map: "uniq_plan_term_code")
+  @@index([planId, sortOrder], map: "idx_plan_terms_plan_sort")
+  @@map("membership_plan_terms")
+}
+
+model PlanEntitlement {
+  planId        String   @map("plan_id") @db.Uuid
+  benefitId     String   @map("benefit_id") @db.Uuid
+  isIncluded    Boolean  @default(true) @map("is_included")
+  valueLabel    String?  @map("value_label")
+  quotaPerMonth Int?     @map("quota_per_month")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  plan    MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  benefit Benefit        @relation(fields: [benefitId], references: [id], onDelete: Cascade)
+
+  @@id([planId, benefitId])
+  @@index([benefitId], map: "idx_plan_entitlements_benefit_id")
+  @@map("plan_entitlements")
+}
+
+model AddonCatalog {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code            String   @unique
+  name            String
+  description     String   @default("")
+  priceEgp        Decimal  @map("price_egp") @db.Decimal(10, 2)
+  perLabel        String   @map("per_label")
+  requiresAmenity String?  @map("requires_amenity")
+  isActive        Boolean  @default(true) @map("is_active")
+  isDemo          Boolean  @default(true) @map("is_demo")
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberAddons MemberAddon[]
+
+  @@map("addon_catalog")
+}
+
+model Promotion {
+  id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                String         @unique
+  category            String         @default("seasonal")
+  title               String
+  badge               String         @default("")
+  summary             String         @default("")
+  terms               String         @default("")
+  discountLabel       String         @default("") @map("discount_label")
+  scope               PromotionScope @default(MEMBERSHIP)
+  discountType        DiscountType   @map("discount_type")
+  discountValue       Decimal        @map("discount_value") @db.Decimal(10, 2)
+  minPurchaseEgp      Decimal?       @map("min_purchase_egp") @db.Decimal(10, 2)
+  maxDiscountEgp      Decimal?       @map("max_discount_egp") @db.Decimal(10, 2)
+  applicablePlanTypes PlanType[]     @default([TIME_BASED]) @map("applicable_plan_types")
+  applicablePlanCodes String[]       @default([]) @map("applicable_plan_codes")
+  maxRedemptions      Int?           @map("max_redemptions")
+  redemptionsCount    Int            @default(0) @map("redemptions_count")
+  startsAt            DateTime       @map("starts_at") @db.Timestamptz(6)
+  endsAt              DateTime       @map("ends_at") @db.Timestamptz(6)
+  isActive            Boolean        @default(true) @map("is_active")
+  isDemo              Boolean        @default(false) @map("is_demo")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isActive, startsAt, endsAt], map: "idx_promotions_active_window")
+  @@map("promotions")
+}
+
+model Subscription {
+  id                     String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId               String             @map("member_id") @db.Uuid
+  planId                 String             @map("plan_id") @db.Uuid
+  planTermId             String             @map("plan_term_id") @db.Uuid
+  planType               PlanType           @map("plan_type")
+  homeBranchId           String             @map("home_branch_id") @db.Uuid
+  allowedBranchIds       String[]           @default([]) @map("allowed_branch_ids") @db.Uuid
+  status                 SubscriptionStatus @default(PENDING_PAYMENT)
+  startsAt               DateTime?          @map("starts_at") @db.Timestamptz(6)
+  endsAt                 DateTime?          @map("ends_at") @db.Timestamptz(6)
+  activatedAt            DateTime?          @map("activated_at") @db.Timestamptz(6)
+  pricePaidEgp           Decimal            @map("price_paid_egp") @db.Decimal(10, 2)
+  creditAppliedEgp       Decimal            @default(0) @map("credit_applied_egp") @db.Decimal(10, 2)
+  promoCodeApplied       String?            @map("promo_code_applied")
+  autoRenew              Boolean            @default(false) @map("auto_renew")
+  previousSubscriptionId String?            @map("previous_subscription_id") @db.Uuid
+  planSnapshotJson       Json               @map("plan_snapshot_json")
+  suspendedAt            DateTime?          @map("suspended_at") @db.Timestamptz(6)
+  suspendedReason        String?            @map("suspended_reason")
+  cancelledAt            DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  refundedAt             DateTime?          @map("refunded_at") @db.Timestamptz(6)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  member               MemberProfile         @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  plan                 MembershipPlan        @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planTerm             MembershipPlanTerm    @relation(fields: [planTermId], references: [id], onDelete: Restrict)
+  homeBranch           Branch                @relation(fields: [homeBranchId], references: [id], onDelete: Restrict)
+  previousSubscription Subscription?         @relation("SubscriptionChain", fields: [previousSubscriptionId], references: [id], onDelete: SetNull)
+  nextSubscriptions    Subscription[]        @relation("SubscriptionChain")
+  history              SubscriptionHistory[]
+  visitBalance         VisitBalance?
+  visitLedgerEntries   VisitLedger[]
+  payments             PaymentTransaction[]
+
+  @@index([memberId, status], map: "idx_subscriptions_member_status")
+  @@index([homeBranchId], map: "idx_subscriptions_home_branch")
+  @@index([planId], map: "idx_subscriptions_plan_id")
+  @@map("subscriptions")
+}
+
+model MemberAddon {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId  String      @map("member_id") @db.Uuid
+  branchId  String      @map("branch_id") @db.Uuid
+  addonId   String?     @map("addon_id") @db.Uuid
+  addonCode String      @map("addon_code")
+  label     String
+  quantity  Int         @default(1)
+  priceEgp  Decimal     @map("price_egp") @db.Decimal(10, 2)
+  status    AddonStatus @default(PENDING_PAYMENT)
+  expiresAt DateTime?   @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  member   MemberProfile        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  branch   Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  addon    AddonCatalog?        @relation(fields: [addonId], references: [id], onDelete: SetNull)
+  payments PaymentTransaction[]
+
+  @@index([memberId], map: "idx_member_addons_member_id")
+  @@index([branchId], map: "idx_member_addons_branch_id")
+  @@map("member_addons")
+}
+
+model SubscriptionHistory {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscriptionId String              @map("subscription_id") @db.Uuid
+  fromStatus     SubscriptionStatus? @map("from_status")
+  toStatus       SubscriptionStatus  @map("to_status")
+  changeType     String              @map("change_type")
+  actorId        String?             @map("actor_id")
+  reason         String?
+  metadataJson   Json                @default("{}") @map("metadata_json")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@index([subscriptionId, createdAt], map: "idx_sub_history_sub_created")
+  @@map("subscription_history")
+}
+
+model VisitBalance {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscriptionId  String   @unique @map("subscription_id") @db.Uuid
+  memberId        String   @map("member_id") @db.Uuid
+  visitsTotal     Int      @map("visits_total")
+  visitsRemaining Int      @map("visits_remaining")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscription  Subscription  @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  member        MemberProfile @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  ledgerEntries VisitLedger[]
+
+  @@index([memberId], map: "idx_visit_balances_member_id")
+  @@map("visit_balances")
+}
+
+model VisitLedger {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  visitBalanceId String               @map("visit_balance_id") @db.Uuid
+  memberId       String               @map("member_id") @db.Uuid
+  subscriptionId String               @map("subscription_id") @db.Uuid
+  entryType      VisitLedgerEntryType @map("entry_type")
+  delta          Int
+  balanceAfter   Int                  @map("balance_after")
+  attendanceId   String?              @map("attendance_id") @db.Uuid
+  actorStaffId   String?              @map("actor_staff_id") @db.Uuid
+  idempotencyKey String?              @unique @map("idempotency_key")
+  reason         String               @default("")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visitBalance VisitBalance  @relation(fields: [visitBalanceId], references: [id], onDelete: Restrict)
+  member       MemberProfile @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  subscription Subscription  @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  actorStaff   StaffProfile? @relation("VisitLedgerActor", fields: [actorStaffId], references: [id], onDelete: SetNull)
+
+  @@index([subscriptionId, createdAt], map: "idx_visit_ledger_sub_created")
+  @@index([memberId], map: "idx_visit_ledger_member_id")
+  @@map("visit_ledger")
+}
+
+model PaymentTransaction {
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference          String          @unique
+  purpose            PaymentPurpose
+  subscriptionId     String?         @map("subscription_id") @db.Uuid
+  ptPackageId        String?         @map("pt_package_id") @db.Uuid
+  orderId            String?         @map("order_id") @db.Uuid
+  addonPurchaseId    String?         @map("addon_purchase_id") @db.Uuid
+  memberId           String?         @map("member_id") @db.Uuid
+  branchId           String          @map("branch_id") @db.Uuid
+  provider           PaymentProvider
+  method             PaymentMethod
+  amountEgp          Decimal         @map("amount_egp") @db.Decimal(10, 2)
+  currency           String          @default("EGP")
+  status             PaymentStatus   @default(PENDING)
+  isSimulated        Boolean         @default(false) @map("is_simulated")
+  checkoutTokenHash  String?         @map("checkout_token_hash")
+  receiptStoragePath String?         @map("receipt_storage_path")
+  verifiedByStaffId  String?         @map("verified_by_staff_id") @db.Uuid
+  verifiedAt         DateTime?       @map("verified_at") @db.Timestamptz(6)
+  paidAt             DateTime?       @map("paid_at") @db.Timestamptz(6)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscription    Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  addonPurchase   MemberAddon?     @relation(fields: [addonPurchaseId], references: [id], onDelete: Restrict)
+  member          MemberProfile?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  branch          Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  verifiedByStaff StaffProfile?    @relation("PaymentVerifier", fields: [verifiedByStaffId], references: [id], onDelete: SetNull)
+  attempts        PaymentAttempt[]
+  webhookEvents   WebhookEvent[]
+  refunds         Refund[]
+
+  @@index([subscriptionId], map: "idx_payments_subscription_id")
+  @@index([memberId], map: "idx_payments_member_id")
+  @@index([branchId], map: "idx_payments_branch_id")
+  @@map("payment_transactions")
+}
+
+model PaymentAttempt {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId          String   @map("payment_id") @db.Uuid
+  providerCheckoutId String?  @map("provider_checkout_id")
+  checkoutUrl        String?  @map("checkout_url")
+  status             String
+  failureReason      String?  @map("failure_reason")
+  rawMetadataJson    Json     @default("{}") @map("raw_metadata_json")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment PaymentTransaction @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId], map: "idx_payment_attempts_payment_id")
+  @@map("payment_attempts")
+}
+
+model WebhookEvent {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider        PaymentProvider
+  providerEventId String          @map("provider_event_id")
+  paymentId       String?         @map("payment_id") @db.Uuid
+  signatureValid  Boolean         @map("signature_valid")
+  payloadJson     Json            @map("payload_json")
+  processedAt     DateTime?       @map("processed_at") @db.Timestamptz(6)
+  processingError String?         @map("processing_error")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment PaymentTransaction? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerEventId], map: "uniq_webhook_provider_event")
+  @@index([paymentId], map: "idx_webhook_events_payment_id")
+  @@map("webhook_events")
+}
+
+model Refund {
+  id                 String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId          String       @map("payment_id") @db.Uuid
+  amountEgp          Decimal      @map("amount_egp") @db.Decimal(10, 2)
+  reason             String
+  status             RefundStatus @default(REQUESTED)
+  providerRefundId   String?      @map("provider_refund_id")
+  initiatedByStaffId String?      @map("initiated_by_staff_id") @db.Uuid
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment          PaymentTransaction @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  initiatedByStaff StaffProfile?      @relation("RefundInitiator", fields: [initiatedByStaffId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId], map: "idx_refunds_payment_id")
+  @@map("refunds")
 }

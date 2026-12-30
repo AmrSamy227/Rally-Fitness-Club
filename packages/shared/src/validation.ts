@@ -1,5 +1,19 @@
 import { z } from 'zod'
-import { OVERRIDE_EFFECTS, STAFF_STATUSES, TRAINING_MODES } from './enums'
+import {
+  ACTIVATION_POLICIES,
+  BILLING_PERIODS,
+  CATALOG_STATUSES,
+  CLASS_ELIGIBILITY_MODES,
+  DAILY_VALIDITY_MODES,
+  DISCOUNT_TYPES,
+  OVERRIDE_EFFECTS,
+  PAYMENT_METHODS,
+  PAYMENT_PROVIDERS,
+  PLAN_TYPES,
+  PROMOTION_SCOPES,
+  STAFF_STATUSES,
+  TRAINING_MODES,
+} from './enums'
 import { PERMISSION_KEYS } from './permissions'
 
 export function normalizeEmail(input: string): string {
@@ -109,3 +123,189 @@ export const updateStaffSchema = z.object({
   reason: z.string().trim().max(250).optional(),
 })
 export type UpdateStaffInput = z.infer<typeof updateStaffSchema>
+
+// ============================================================
+// Phase 04 — Expanded Membership Catalog, Access & Payments
+// ============================================================
+
+export const createBenefitSchema = z.object({
+  code: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/),
+  name: z.string().trim().min(2).max(120),
+  groupName: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(400).default(''),
+  requiresAmenity: z.string().trim().max(60).nullable().optional(),
+  isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).default(0),
+})
+export type CreateBenefitInput = z.infer<typeof createBenefitSchema>
+
+export const updateBenefitSchema = createBenefitSchema.partial()
+export type UpdateBenefitInput = z.infer<typeof updateBenefitSchema>
+
+export const createPlanTermSchema = z.object({
+  termCode: z.string().trim().min(1).max(40).regex(/^[a-z0-9-]+$/),
+  label: z.string().trim().min(1).max(80),
+  billingPeriod: z.enum(BILLING_PERIODS).default('CUSTOM'),
+  durationDays: z.number().int().positive().nullable().optional(),
+  includedVisits: z.number().int().positive().nullable().optional(),
+  priceEgp: egpAmountSchema.nullable().optional(),
+  promoPriceEgp: egpAmountSchema.nullable().optional(),
+  isActive: z.boolean().default(false),
+  isPublic: z.boolean().default(false),
+  isDemo: z.boolean().default(false),
+  sortOrder: z.number().int().min(0).default(0),
+})
+export type CreatePlanTermInput = z.infer<typeof createPlanTermSchema>
+
+export const updatePlanTermSchema = createPlanTermSchema.partial()
+export type UpdatePlanTermInput = z.infer<typeof updatePlanTermSchema>
+
+export const createMembershipPlanSchema = z.object({
+  code: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/),
+  name: z.string().trim().min(2).max(120),
+  tagline: z.string().trim().max(200).default(''),
+  description: z.string().trim().max(1000).default(''),
+  planType: z.enum(PLAN_TYPES),
+  catalogStatus: z.enum(CATALOG_STATUSES).default('DRAFT'),
+  dailyValidityMode: z.enum(DAILY_VALIDITY_MODES).nullable().optional(),
+  activationPolicy: z.enum(ACTIVATION_POLICIES).default('IMMEDIATE_ON_PAYMENT'),
+  classEligibilityMode: z.enum(CLASS_ELIGIBILITY_MODES).default('NONE'),
+  autoRenewAllowed: z.boolean().default(false),
+  sameDayReentryAllowed: z.boolean().default(false),
+  allowedBranchIds: z.array(z.string().uuid()).default([]),
+  isFeatured: z.boolean().default(false),
+  isPublic: z.boolean().default(false),
+  isActive: z.boolean().default(false),
+  isDemo: z.boolean().default(false),
+  sortOrder: z.number().int().min(0).default(0),
+})
+export type CreateMembershipPlanInput = z.infer<typeof createMembershipPlanSchema>
+
+export const updateMembershipPlanSchema = createMembershipPlanSchema.partial().omit({ code: true })
+export type UpdateMembershipPlanInput = z.infer<typeof updateMembershipPlanSchema>
+
+export const createPromotionSchema = z.object({
+  code: z.string().trim().min(3).max(40).regex(/^[A-Za-z0-9_-]+$/),
+  category: z.string().trim().min(2).max(40).default('seasonal'),
+  title: z.string().trim().min(2).max(160),
+  badge: z.string().trim().max(60).default(''),
+  summary: z.string().trim().max(500).default(''),
+  terms: z.string().trim().max(500).default(''),
+  discountLabel: z.string().trim().max(80).default(''),
+  scope: z.enum(PROMOTION_SCOPES).default('MEMBERSHIP'),
+  discountType: z.enum(DISCOUNT_TYPES),
+  discountValue: egpAmountSchema,
+  minPurchaseEgp: egpAmountSchema.nullable().optional(),
+  maxDiscountEgp: egpAmountSchema.nullable().optional(),
+  applicablePlanTypes: z.array(z.enum(PLAN_TYPES)).min(1).default(['TIME_BASED']),
+  applicablePlanCodes: z.array(z.string().trim().min(1)).default([]),
+  maxRedemptions: z.number().int().positive().nullable().optional(),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  isActive: z.boolean().default(true),
+  isDemo: z.boolean().default(false),
+})
+export type CreatePromotionInput = z.infer<typeof createPromotionSchema>
+
+export const updatePromotionSchema = createPromotionSchema.partial().omit({ code: true })
+export type UpdatePromotionInput = z.infer<typeof updatePromotionSchema>
+
+export const validatePromotionSchema = z.object({
+  code: z.string().trim().min(2).max(40),
+  planCode: z.string().trim().min(2).max(60),
+  termCode: z.string().trim().min(1).max(40),
+})
+export type ValidatePromotionInput = z.infer<typeof validatePromotionSchema>
+
+export const subscriptionCheckoutSchema = z.object({
+  planCode: z.string().trim().min(2).max(60),
+  termCode: z.string().trim().min(1).max(40),
+  branchId: z.string().uuid(),
+  provider: z.enum(PAYMENT_PROVIDERS).default('MOCK_SANDBOX'),
+  method: z.enum(PAYMENT_METHODS).optional(),
+  promoCode: z.string().trim().min(2).max(40).optional(),
+  autoRenew: z.boolean().optional(),
+  scheduledStartAt: z.string().datetime().optional(),
+  guest: z
+    .object({
+      email: z.string().trim().email('Enter a valid email address.'),
+      fullName: z.string().trim().min(2, 'Enter your full name.').max(120),
+      phone: egyptianMobileSchema.optional(),
+      marketingConsent: z.boolean().optional(),
+    })
+    .optional(),
+})
+export type SubscriptionCheckoutInput = z.infer<typeof subscriptionCheckoutSchema>
+
+export const subscriptionRenewSchema = z.object({
+  termCode: z.string().trim().min(1).max(40).optional(),
+  branchId: z.string().uuid().optional(),
+  provider: z.enum(PAYMENT_PROVIDERS).default('MOCK_SANDBOX'),
+  method: z.enum(PAYMENT_METHODS).optional(),
+  promoCode: z.string().trim().min(2).max(40).optional(),
+})
+export type SubscriptionRenewInput = z.infer<typeof subscriptionRenewSchema>
+
+export const subscriptionChangePlanSchema = z.object({
+  targetPlanCode: z.string().trim().min(2).max(60),
+  targetTermCode: z.string().trim().min(1).max(40),
+  changeMode: z.enum(['UPGRADE', 'DOWNGRADE']),
+  provider: z.enum(PAYMENT_PROVIDERS).default('MOCK_SANDBOX'),
+  method: z.enum(PAYMENT_METHODS).optional(),
+  promoCode: z.string().trim().min(2).max(40).optional(),
+})
+export type SubscriptionChangePlanInput = z.infer<typeof subscriptionChangePlanSchema>
+
+export const adminCreateSubscriptionSchema = z.object({
+  memberId: z.string().uuid(),
+  planCode: z.string().trim().min(2).max(60),
+  termCode: z.string().trim().min(1).max(40),
+  branchId: z.string().uuid(),
+  provider: z.enum(['RECEPTION_POS', 'MANUAL_TRANSFER', 'MOCK_SANDBOX']).default('RECEPTION_POS'),
+  method: z.enum(PAYMENT_METHODS).default('CASH'),
+  promoCode: z.string().trim().min(2).max(40).optional(),
+  scheduledStartAt: z.string().datetime().optional(),
+  activateImmediately: z.boolean().default(true),
+  reason: z.string().trim().min(3).max(250).optional(),
+})
+export type AdminCreateSubscriptionInput = z.infer<typeof adminCreateSubscriptionSchema>
+
+export const adminSubscriptionStatusSchema = z.object({
+  action: z.enum(['SUSPEND', 'REACTIVATE', 'CANCEL', 'EXTEND']),
+  extendDays: z.number().int().positive().max(365).optional(),
+  reason: z.string().trim().min(3, 'Provide a reason for this subscription change.').max(300),
+})
+export type AdminSubscriptionStatusInput = z.infer<typeof adminSubscriptionStatusSchema>
+
+export const adminVisitAdjustmentSchema = z.object({
+  delta: z.number().int().refine((v) => v !== 0, 'Delta cannot be zero.'),
+  entryType: z.enum(['ADMIN_ADJUSTMENT', 'REVERSAL']).default('ADMIN_ADJUSTMENT'),
+  reason: z.string().trim().min(3, 'Provide a reason for this visit adjustment.').max(300),
+})
+export type AdminVisitAdjustmentInput = z.infer<typeof adminVisitAdjustmentSchema>
+
+export const mockCompletePaymentSchema = z.object({
+  outcome: z.enum(['SUCCEEDED', 'FAILED', 'CANCELLED']),
+  checkoutToken: z.string().trim().min(10).optional(),
+})
+export type MockCompletePaymentInput = z.infer<typeof mockCompletePaymentSchema>
+
+export const uploadReceiptSchema = z.object({
+  receiptStoragePath: z.string().trim().min(3).max(300),
+  transferReference: z.string().trim().min(2).max(120).optional(),
+  checkoutToken: z.string().trim().min(10).optional(),
+})
+export type UploadReceiptInput = z.infer<typeof uploadReceiptSchema>
+
+export const verifyManualPaymentSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  reason: z.string().trim().min(3, 'Provide a verification or rejection reason.').max(300),
+})
+export type VerifyManualPaymentInput = z.infer<typeof verifyManualPaymentSchema>
+
+export const refundPaymentSchema = z.object({
+  amountEgp: egpAmountSchema.optional(),
+  reason: z.string().trim().min(3, 'Provide a reason for this refund.').max(300),
+  waiveUnusedVisitCap: z.boolean().default(false),
+})
+export type RefundPaymentInput = z.infer<typeof refundPaymentSchema>
