@@ -16,6 +16,12 @@ import { createHttpLogger } from './middleware/httpLogger'
 import { notFoundHandler } from './middleware/notFound'
 import { requestIdMiddleware } from './middleware/requestId'
 import { createBranchesRouter } from './modules/branches/branches.router'
+import {
+  createCatalogAdminRouter,
+  createPublicAddonsRouter,
+  createPublicPlansRouter,
+  createPublicPromotionsRouter,
+} from './modules/catalog/catalog.router'
 import { createHealthRouter } from './modules/health/health.router'
 import {
   createAuthRouter,
@@ -23,7 +29,18 @@ import {
   createMembersSelfRouter,
 } from './modules/identity/identity.router'
 import { createMarketingLocationsRouter } from './modules/marketing-locations/marketing-locations.router'
+import {
+  createSubscriptionsAdminRouter,
+  createSubscriptionsRouter,
+} from './modules/memberships/memberships.router'
+import {
+  createPaymentsAdminRouter,
+  createPaymentsRouter,
+  createPaymentsWebhookRouter,
+} from './modules/payments/payments.router'
+import type { PaymentsRuntimeConfig } from './modules/payments/payments.service'
 import { createStaffAdminRouter } from './modules/staff/staff.router'
+import type { AuthContext } from './middleware/auth'
 
 export type CreateAppOptions = {
   env: AppEnv
@@ -92,16 +109,53 @@ export function createApp(options: CreateAppOptions): Express {
     }),
   )
 
+  const paymentsConfig: PaymentsRuntimeConfig = {
+    demoModeEnabled: env.PAYMENT_PROVIDER_DEFAULT === 'mock' && env.ALLOW_MOCK_PAYMENTS,
+    webhookSigningSecret: env.WEBHOOK_SIGNING_SECRET ?? '',
+    paymobHmacSecret: env.PAYMOB_HMAC_SECRET ?? '',
+    kashierApiKey: env.KASHIER_API_KEY ?? '',
+  }
+
+  // Raw-body HMAC webhook endpoint MUST mount before express.json()
+  app.use('/api/v1/payments/webhooks', createPaymentsWebhookRouter(prisma, paymentsConfig))
+
   app.use(express.json({ limit: '1mb' }))
+
+  const resolveOptionalAuth = async (token: string): Promise<AuthContext | undefined> => {
+    const fakeReq = { header: (name: string) => (name.toLowerCase() === 'authorization' ? `Bearer ${token}` : undefined) } as express.Request
+    const fakeRes = {} as express.Response
+    return new Promise((resolve) => {
+      void requireAuth(fakeReq, fakeRes, (err?: unknown) => {
+        resolve(err ? undefined : fakeReq.auth)
+      })
+    })
+  }
 
   const apiV1 = Router()
   apiV1.use('/health', createHealthRouter(prisma))
   apiV1.use('/branches', createBranchesRouter(prisma))
   apiV1.use('/marketing-locations', createMarketingLocationsRouter(prisma))
+  apiV1.use('/membership-plans', createPublicPlansRouter(prisma))
+  apiV1.use('/addons', createPublicAddonsRouter(prisma))
+  apiV1.use('/promotions', createPublicPromotionsRouter(prisma))
   apiV1.use('/auth', createAuthRouter(prisma, requireAuth))
   apiV1.use('/identity', createIdentityPublicRouter(prisma))
   apiV1.use('/members', createMembersSelfRouter(prisma, requireAuth))
+  apiV1.use(
+    '/subscriptions',
+    createSubscriptionsRouter(prisma, requireAuth, {
+      demoModeEnabled: paymentsConfig.demoModeEnabled,
+      resolveOptionalAuth,
+    }),
+  )
+  apiV1.use(
+    '/payments',
+    createPaymentsRouter(prisma, requireAuth, paymentsConfig, resolveOptionalAuth),
+  )
   apiV1.use('/admin', createStaffAdminRouter(prisma, requireAuth, options.supabaseAdmin))
+  apiV1.use('/admin', createCatalogAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createSubscriptionsAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createPaymentsAdminRouter(prisma, requireAuth))
 
   if (options.mountTestRoutes) {
     options.mountTestRoutes(apiV1, { requireAuth })

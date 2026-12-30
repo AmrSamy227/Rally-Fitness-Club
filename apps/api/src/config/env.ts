@@ -24,6 +24,15 @@ const envSchema = z.object({
   SUPABASE_SECRET_KEY: z.string().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   SUPABASE_JWKS_URL: z.string().url().optional().or(z.literal('')),
+  PAYMENT_PROVIDER_DEFAULT: z.enum(['mock', 'paymob', 'kashier']).default('mock'),
+  ALLOW_MOCK_PAYMENTS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  PAYMOB_HMAC_SECRET: z.string().optional(),
+  KASHIER_API_KEY: z.string().optional(),
+  WEBHOOK_SIGNING_SECRET: z.string().optional(),
+  LIFECYCLE_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(0),
 })
 
 export type AppEnv = z.infer<typeof envSchema>

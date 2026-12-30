@@ -5,6 +5,7 @@ import { loadEnv } from './config/env'
 import { createLogger } from './config/logger'
 import { disconnectPrisma, getPrisma } from './integrations/prisma'
 import { getSupabaseAdminClient, getSupabaseConfigSummary } from './integrations/supabase'
+import { runLifecycleSweep } from './modules/memberships/lifecycle.service'
 
 export function startServer(): Server {
   const env = loadEnv()
@@ -26,10 +27,22 @@ export function startServer(): Server {
     )
   })
 
+  // Optional idempotent background lifecycle sweep (disabled when interval <= 0 or in test env)
+  const sweepTimer =
+    env.NODE_ENV !== 'test' && env.LIFECYCLE_SWEEP_INTERVAL_MS > 0 && env.DATABASE_URL
+      ? setInterval(() => {
+          void runLifecycleSweep(prisma).catch((err) => {
+            logger.error({ err }, 'Scheduled lifecycle sweep failed')
+          })
+        }, env.LIFECYCLE_SWEEP_INTERVAL_MS)
+      : null
+  sweepTimer?.unref()
+
   let shuttingDown = false
   const shutdown = async (signal: string) => {
     if (shuttingDown) return
     shuttingDown = true
+    if (sweepTimer) clearInterval(sweepTimer)
     logger.info({ signal }, 'Graceful shutdown initiated')
 
     server.close(async (closeErr) => {
