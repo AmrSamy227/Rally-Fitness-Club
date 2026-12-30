@@ -5,6 +5,7 @@ import {
   adminCreateSubscriptionSchema,
   adminSubscriptionStatusSchema,
   adminVisitAdjustmentSchema,
+  coachingSelectionSchema,
   subscriptionChangePlanSchema,
   subscriptionCheckoutSchema,
   subscriptionRenewSchema,
@@ -26,6 +27,7 @@ import {
   createListAdminSubscriptionsController,
   createListOwnSubscriptionsController,
   createRenewOwnSubscriptionController,
+  createUpdateOwnCoachingController,
 } from './memberships.controller'
 
 const uuidParam = z.object({ id: z.string().uuid() })
@@ -81,6 +83,14 @@ export function createSubscriptionsRouter(
     createIdempotencyMiddleware(prisma, { scope: 'subscriptions:change-plan', required: true }),
     validate({ body: subscriptionChangePlanSchema }),
     createChangeOwnPlanController(prisma, options.demoModeEnabled),
+  )
+
+  router.patch(
+    '/me/coaching',
+    requireAuth,
+    requireMember,
+    validate({ body: coachingSelectionSchema }),
+    createUpdateOwnCoachingController(prisma),
   )
 
   return router

@@ -24,6 +24,7 @@ import type {
   PaymentTransactionDto,
   PtSessionDto,
   SubscriptionDto,
+  TrainerProfileDto,
   TrainingMode,
   VisitLedgerEntryDto,
 } from '@rally/shared'
@@ -32,15 +33,17 @@ import { BrandButton } from '@/components/brand/BrandButton'
 import { Section } from '@/components/brand/Section'
 import { Wordmark } from '@/components/brand/Wordmark'
 import { Badge, ErrorState, FormField, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
+import { classType, clock, days, roomOf, slots } from '@/legacy/shared/data/schedule'
 import { isApiConfigured } from '@/lib/api'
 import {
   claimProvisionalRemote,
   fetchAuthMe,
   fetchOwnPayments,
   fetchOwnSubscriptions,
+  updateOwnCoachingPreferencesRemote,
   updateOwnMemberProfile,
 } from '@/lib/api/memberships'
-import { cancelPtBookingRemote, fetchOwnPtBookings, fetchOwnPtPackages } from '@/lib/api/pt'
+import { cancelPtBookingRemote, fetchOwnPtBookings, fetchOwnPtPackages, fetchPublicTrainers } from '@/lib/api/pt'
 import { fetchOwnAttendance, fetchOwnCard, rotateOwnCard } from '@/lib/api/reception'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 
@@ -81,6 +84,12 @@ function PortalInner({ email, emailVerified }: PortalClientProps) {
   const [profileTrainingMode, setProfileTrainingMode] = useState<TrainingMode>('INDEPENDENT')
   const [savingProfile, setSavingProfile] = useState(false)
   const [profileNotice, setProfileNotice] = useState<{ text: string; ok: boolean } | null>(null)
+  const [trainers, setTrainers] = useState<TrainerProfileDto[]>([])
+  const [coachingMode, setCoachingMode] = useState<TrainingMode>('WITH_TRAINER')
+  const [coachingTrainerId, setCoachingTrainerId] = useState<string>('')
+  const [coachingSlotId, setCoachingSlotId] = useState<string>(slots[0]?.id ?? '')
+  const [savingCoaching, setSavingCoaching] = useState(false)
+  const [coachingNotice, setCoachingNotice] = useState<{ text: string; ok: boolean } | null>(null)
 
   useEffect(() => {
     setActiveTab(initialTab)
@@ -112,19 +121,31 @@ function PortalInner({ email, emailVerified }: PortalClientProps) {
         setProfileFullName(authMe.member.fullName ?? '')
         setProfilePhone(authMe.member.phone ?? '')
         setProfileTrainingMode(authMe.member.trainingMode ?? 'INDEPENDENT')
-        const [subData, payData, cardData, attData, ptPkgData, ptBookData] = await Promise.all([
+        setCoachingMode(authMe.member.trainingMode ?? 'WITH_TRAINER')
+        const [subData, payData, cardData, attData, ptPkgData, ptBookData, publicTrainers] = await Promise.all([
           fetchOwnSubscriptions(session.access_token).catch(() => null),
           fetchOwnPayments(session.access_token).catch(() => null),
           fetchOwnCard(session.access_token).catch(() => null),
           fetchOwnAttendance(session.access_token).catch(() => null),
           fetchOwnPtPackages(session.access_token).catch(() => null),
           fetchOwnPtBookings(session.access_token).catch(() => null),
+          fetchPublicTrainers().catch(() => null),
         ])
+        if (publicTrainers) setTrainers(publicTrainers)
         if (ptPkgData) setPtPackages(ptPkgData)
         if (ptBookData) setPtBookings(ptBookData)
         if (subData) {
           setSubscriptions(subData.subscriptions)
           setVisitLedger(subData.visitLedger)
+          const currentActive = subData.subscriptions.find((s) => s.status === 'ACTIVE') ?? subData.subscriptions[0]
+          const sel = currentActive?.planSnapshot.coachingSelection
+          if (sel) {
+            if (sel.trainingMode) setCoachingMode(sel.trainingMode)
+            if (sel.preferredTrainerId) setCoachingTrainerId(sel.preferredTrainerId)
+            if (sel.preferredSlotId) setCoachingSlotId(sel.preferredSlotId)
+          } else if (publicTrainers && publicTrainers.length > 0) {
+            setCoachingTrainerId(publicTrainers[0]!.id)
+          }
         }
         if (payData) setPayments(payData)
         if (cardData) {
@@ -264,6 +285,58 @@ function PortalInner({ email, emailVerified }: PortalClientProps) {
       })
     } finally {
       setSavingProfile(false)
+    }
+  }
+
+  async function handleSaveCoaching(e: React.FormEvent) {
+    e.preventDefault()
+    if (!me?.member) return
+    setSavingCoaching(true)
+    setCoachingNotice(null)
+    try {
+      const supabase = createSupabaseBrowserClient()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.access_token) {
+        setCoachingNotice({ text: 'Please sign in again to save your coaching schedule.', ok: false })
+        return
+      }
+      const chosenSlot = slots.find((s) => s.id === coachingSlotId) ?? null
+      const chosenClass = chosenSlot ? classType(chosenSlot.type) : null
+      const chosenSlotLabel = chosenSlot
+        ? `${days[chosenSlot.day]?.name} ${clock(chosenSlot.start)} · ${roomOf(chosenSlot).name}`
+        : null
+
+      await updateOwnCoachingPreferencesRemote(
+        session.access_token,
+        coachingMode === 'WITH_TRAINER'
+          ? {
+              trainingMode: 'WITH_TRAINER',
+              preferredTrainerId: coachingTrainerId || null,
+              preferredClassId: chosenClass?.id ?? null,
+              preferredClassName: chosenClass?.name ?? null,
+              preferredSlotId: chosenSlot?.id ?? null,
+              preferredSlotLabel: chosenSlotLabel,
+            }
+          : {
+              trainingMode: 'INDEPENDENT',
+              preferredTrainerId: null,
+              preferredClassId: null,
+              preferredClassName: null,
+              preferredSlotId: null,
+              preferredSlotLabel: null,
+            },
+      )
+      setCoachingNotice({ text: 'Coach, class, and weekly schedule updated.', ok: true })
+      await refreshPortal()
+    } catch (err) {
+      setCoachingNotice({
+        text: err instanceof Error ? err.message : 'Unable to save coaching schedule.',
+        ok: false,
+      })
+    } finally {
+      setSavingCoaching(false)
     }
   }
 
@@ -664,6 +737,105 @@ function PortalInner({ email, emailVerified }: PortalClientProps) {
             {/* TAB 3: PT & SESSIONS */}
             {activeTab === 'pt' && (
               <div className="space-y-6">
+                {/* Coach, Class & Weekly Schedule / Timeline Selector */}
+                <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6 sm:p-8">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+                    <div>
+                      <span className="type-label text-xs uppercase text-flame">Weekly Training Plan</span>
+                      <h2 className="type-display mt-1 text-2xl text-ink">Coach, Class &amp; Schedule</h2>
+                    </div>
+                    {activeSub?.planSnapshot.coachingSelection?.preferredTrainerName && (
+                      <Badge tone="flame">
+                        {activeSub.planSnapshot.coachingSelection.preferredTrainerName}
+                      </Badge>
+                    )}
+                  </div>
+
+                  {activeSub?.planSnapshot.coachingSelection?.preferredTrainerName && (
+                    <div className="mt-4 rounded-[3px] border border-line bg-canvas p-4 text-sm">
+                      <p className="font-bold text-ink">
+                        Active Schedule: Coach {activeSub.planSnapshot.coachingSelection.preferredTrainerName}
+                        {activeSub.planSnapshot.coachingSelection.preferredClassName
+                          ? ` — ${activeSub.planSnapshot.coachingSelection.preferredClassName}`
+                          : ''}
+                      </p>
+                      {activeSub.planSnapshot.coachingSelection.preferredSlotLabel && (
+                        <p className="mt-1 text-xs text-soft">
+                          {activeSub.planSnapshot.coachingSelection.preferredSlotLabel}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {coachingNotice && (
+                    <p
+                      role="status"
+                      className={`mt-4 rounded-[3px] border px-3 py-2 text-xs font-semibold ${
+                        coachingNotice.ok
+                          ? 'border-success/30 bg-success-bg text-success'
+                          : 'border-danger/30 bg-danger-bg text-danger'
+                      }`}
+                    >
+                      {coachingNotice.text}
+                    </p>
+                  )}
+
+                  <form onSubmit={(e) => void handleSaveCoaching(e)} className="mt-5 space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <FormField label="Training Mode" htmlFor="portal-coaching-mode">
+                        <Select
+                          id="portal-coaching-mode"
+                          value={coachingMode}
+                          onChange={(e) => setCoachingMode(e.target.value as TrainingMode)}
+                        >
+                          <option value="WITH_TRAINER">With a RALLY Coach</option>
+                          <option value="INDEPENDENT">Independent Training</option>
+                        </Select>
+                      </FormField>
+
+                      {coachingMode === 'WITH_TRAINER' && (
+                        <>
+                          <FormField label="Preferred Coach" htmlFor="portal-coaching-trainer">
+                            <Select
+                              id="portal-coaching-trainer"
+                              value={coachingTrainerId}
+                              onChange={(e) => setCoachingTrainerId(e.target.value)}
+                            >
+                              {trainers.length === 0 ? (
+                                <option value="">Select coach</option>
+                              ) : (
+                                trainers.map((t) => (
+                                  <option key={t.id} value={t.id}>
+                                    {t.displayName} ({t.focus})
+                                  </option>
+                                ))
+                              )}
+                            </Select>
+                          </FormField>
+
+                          <FormField label="Preferred Class & Weekly Time" htmlFor="portal-coaching-slot">
+                            <Select
+                              id="portal-coaching-slot"
+                              value={coachingSlotId}
+                              onChange={(e) => setCoachingSlotId(e.target.value)}
+                            >
+                              {slots.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {days[s.day]?.short} {clock(s.start)} — {classType(s.type).name}
+                                </option>
+                              ))}
+                            </Select>
+                          </FormField>
+                        </>
+                      )}
+                    </div>
+
+                    <BrandButton type="submit" variant="flame" disabled={savingCoaching}>
+                      {savingCoaching ? 'Saving Schedule…' : 'Save Coach & Class Schedule'}
+                    </BrandButton>
+                  </form>
+                </div>
+
                 <div className="grid gap-6 md:grid-cols-2">
                   <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6">
                     <h2 className="type-display text-2xl text-ink">My PT Packages</h2>

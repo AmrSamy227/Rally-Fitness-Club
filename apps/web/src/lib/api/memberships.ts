@@ -2,6 +2,8 @@ import type {
   AddonCatalogDto,
   AuthMeDto,
   CheckoutResultDto,
+  CoachingSelectionDto,
+  CoachingSelectionInput,
   MemberProfileDto,
   MembershipPlanDto,
   PaymentTransactionDto,
@@ -211,5 +213,23 @@ export async function updateOwnMemberProfile(
     headers: { Authorization: `Bearer ${accessToken}` },
     body: input,
   })
+  return res.data
+}
+
+export async function updateOwnCoachingPreferencesRemote(
+  accessToken: string,
+  input: CoachingSelectionInput,
+) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) throw new Error('API URL is not configured.')
+  const res = await apiFetch<{ coachingSelection: CoachingSelectionDto }>(
+    '/subscriptions/me/coaching',
+    {
+      baseUrl,
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: input,
+    },
+  )
   return res.data
 }

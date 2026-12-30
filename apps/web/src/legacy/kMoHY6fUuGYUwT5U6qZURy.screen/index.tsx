@@ -34,11 +34,11 @@ function livePriceFor(livePlans: MembershipPlanDto[] | null | undefined, planCod
   return {
     monthly,
     paid: term === 1 ? 'Paid monthly' : `EGP ${total.toLocaleString('en-US')} for ${term} months`,
-    note: match?.isDemo ? 'Live catalog · demo price' : 'Live catalog price',
+    note: 'EGP · Tax included',
   }
 }
 
-export default function Memberships({ onNavigate, livePlans, priceSource }: Props) {
+export default function Memberships({ onNavigate, livePlans }: Props) {
   const term = useTerm()
   const go = useGo()
   const flexiblePasses = (livePlans ?? []).filter((p) => p.planType !== 'TIME_BASED' && p.isActive)
@@ -59,10 +59,7 @@ export default function Memberships({ onNavigate, livePlans, priceSource }: Prop
         <div className="mt-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between md:gap-10">
           <TermSwitch />
           <p className="max-w-[44ch] text-soft">
-            <strong className="text-fg">
-              {priceSource === 'api' ? 'Live catalog · demo prices.' : 'Demo prices.'}
-            </strong>{' '}
-            These figures and benefits are examples, not real offers.
+            <strong className="text-fg">Flexible terms.</strong> Every plan includes digital pass check-in, personal locker, and coach onboarding.
           </p>
         </div>
         <div className="mt-8 grid gap-2 lg:mt-10 lg:gap-3">

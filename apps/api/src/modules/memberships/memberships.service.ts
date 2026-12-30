@@ -11,6 +11,8 @@ import type {
   AdminSubscriptionStatusInput,
   AdminVisitAdjustmentInput,
   CheckoutResultDto,
+  CoachingSelectionDto,
+  CoachingSelectionInput,
   PaymentTransactionDto,
   PlanSnapshotDto,
   SubscriptionChangePlanInput,
@@ -287,6 +289,28 @@ export async function checkoutSubscription(
 
   const payablePiasters = listPricePiasters - discountPiasters
   const snapshot = buildPlanSnapshot(plan, term)
+  let resolvedTrainerName: string | null = null
+  if (input.coachingSelection?.preferredTrainerId) {
+    const trainerRow = await prisma.trainerProfile.findUnique({
+      where: { id: input.coachingSelection.preferredTrainerId },
+      select: { id: true, displayName: true, status: true },
+    })
+    if (!trainerRow || trainerRow.status !== 'ACTIVE') {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Selected coach is not currently active.')
+    }
+    resolvedTrainerName = trainerRow.displayName
+  }
+  if (input.coachingSelection) {
+    snapshot.coachingSelection = {
+      trainingMode: input.coachingSelection.trainingMode,
+      preferredTrainerId: input.coachingSelection.preferredTrainerId ?? null,
+      preferredTrainerName: resolvedTrainerName,
+      preferredClassId: input.coachingSelection.preferredClassId ?? null,
+      preferredClassName: input.coachingSelection.preferredClassName ?? null,
+      preferredSlotId: input.coachingSelection.preferredSlotId ?? null,
+      preferredSlotLabel: input.coachingSelection.preferredSlotLabel ?? null,
+    }
+  }
   const rawCheckoutToken = randomBytes(24).toString('hex')
   const isSimulated = input.provider === 'MOCK_SANDBOX'
   const method =
@@ -373,6 +397,32 @@ export async function checkoutSubscription(
         payableEgp: piastersToEgp(payablePiasters),
       },
     })
+
+    if (input.coachingSelection?.trainingMode) {
+      await tx.memberProfile.update({
+        where: { id: memberId },
+        data: { trainingMode: input.coachingSelection.trainingMode },
+      })
+    }
+
+    if (input.coachingSelection?.preferredTrainerId) {
+      await tx.trainerAssignment.updateMany({
+        where: { memberId, assignmentType: 'PRIMARY', isActive: true },
+        data: { isActive: false, endedAt: new Date(), endedReason: 'Updated during membership checkout' },
+      })
+      await tx.trainerAssignment.create({
+        data: {
+          memberId,
+          trainerId: input.coachingSelection.preferredTrainerId,
+          assignmentType: 'PRIMARY',
+          branchId: branch.id,
+          isActive: true,
+          notes: input.coachingSelection.preferredSlotLabel
+            ? `Checkout class preference: ${input.coachingSelection.preferredClassName ?? ''} (${input.coachingSelection.preferredSlotLabel})`
+            : 'Selected during membership checkout',
+        },
+      })
+    }
 
     return { subscription: sub, payment: pay }
   })
@@ -903,4 +953,98 @@ export async function adminAdjustVisits(
 
     return toVisitLedgerDto(entry)
   })
+}
+
+export async function updateOwnCoachingPreferences(
+  prisma: PrismaClient,
+  auth: AuthContext,
+  memberId: string,
+  input: CoachingSelectionInput,
+  requestId?: string,
+): Promise<{ coachingSelection: CoachingSelectionDto }> {
+  let trainerRow: { id: string; displayName: string; status: string } | null = null
+  if (input.preferredTrainerId) {
+    trainerRow = await prisma.trainerProfile.findUnique({
+      where: { id: input.preferredTrainerId },
+      select: { id: true, displayName: true, status: true },
+    })
+    if (!trainerRow || trainerRow.status !== 'ACTIVE') {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Selected coach is not currently active.')
+    }
+  }
+
+  const nextSelection: CoachingSelectionDto = {
+    trainingMode: input.trainingMode ?? (input.preferredTrainerId ? 'WITH_TRAINER' : undefined),
+    preferredTrainerId: input.preferredTrainerId ?? null,
+    preferredTrainerName: trainerRow?.displayName ?? null,
+    preferredClassId: input.preferredClassId ?? null,
+    preferredClassName: input.preferredClassName ?? null,
+    preferredSlotId: input.preferredSlotId ?? null,
+    preferredSlotLabel: input.preferredSlotLabel ?? null,
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (nextSelection.trainingMode) {
+      await tx.memberProfile.update({
+        where: { id: memberId },
+        data: { trainingMode: nextSelection.trainingMode },
+      })
+    }
+
+    if (input.preferredTrainerId !== undefined) {
+      await tx.trainerAssignment.updateMany({
+        where: { memberId, assignmentType: 'PRIMARY', isActive: true },
+        data: { isActive: false, endedAt: new Date(), endedReason: 'Updated by member in portal' },
+      })
+
+      if (input.preferredTrainerId) {
+        const member = await tx.memberProfile.findUnique({
+          where: { id: memberId },
+          select: { homeBranchId: true },
+        })
+        await tx.trainerAssignment.create({
+          data: {
+            memberId,
+            trainerId: input.preferredTrainerId,
+            assignmentType: 'PRIMARY',
+            branchId: member?.homeBranchId ?? null,
+            isActive: true,
+            notes: nextSelection.preferredSlotLabel
+              ? `Portal class preference: ${nextSelection.preferredClassName ?? ''} (${nextSelection.preferredSlotLabel})`
+              : 'Selected in Member Portal',
+          },
+        })
+      }
+    }
+
+    const latestSub = await tx.subscription.findFirst({
+      where: { memberId, status: { in: ['ACTIVE', 'SCHEDULED', 'PENDING_PAYMENT'] } },
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+    })
+
+    if (latestSub) {
+      const snap = (latestSub.planSnapshotJson ?? {}) as unknown as PlanSnapshotDto
+      await tx.subscription.update({
+        where: { id: latestSub.id },
+        data: {
+          planSnapshotJson: {
+            ...snap,
+            coachingSelection: nextSelection,
+          } as unknown as object,
+        },
+      })
+    }
+
+    await recordAuditLog(tx, {
+      actorId: auth.authUserId,
+      actorRole: auth.roles.join(','),
+      action: 'subscription:coaching_updated',
+      entityType: 'member_profiles',
+      entityId: memberId,
+      requestId,
+      metadata: nextSelection,
+    })
+  })
+
+  return { coachingSelection: nextSelection }
 }

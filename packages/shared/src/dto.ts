@@ -257,6 +257,16 @@ export type PromotionValidationResultDto = {
   reason: string | null
 }
 
+export type CoachingSelectionDto = {
+  trainingMode?: TrainingMode
+  preferredTrainerId?: string | null
+  preferredTrainerName?: string | null
+  preferredClassId?: string | null
+  preferredClassName?: string | null
+  preferredSlotId?: string | null
+  preferredSlotLabel?: string | null
+}
+
 export type PlanSnapshotDto = {
   capturedAt: string
   planId: string
@@ -279,6 +289,7 @@ export type PlanSnapshotDto = {
   sameDayReentryAllowed: boolean
   allowedBranchIds: string[]
   isDemo: boolean
+  coachingSelection?: CoachingSelectionDto | null
   entitlements: Array<{
     benefitCode: string
     benefitName: string

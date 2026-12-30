@@ -4,6 +4,7 @@ import type {
   AdminCreateSubscriptionInput,
   AdminSubscriptionStatusInput,
   AdminVisitAdjustmentInput,
+  CoachingSelectionInput,
   SubscriptionChangePlanInput,
   SubscriptionCheckoutInput,
   SubscriptionRenewInput,
@@ -21,6 +22,7 @@ import {
   listAdminSubscriptions,
   listOwnSubscriptions,
   renewOwnSubscription,
+  updateOwnCoachingPreferences,
 } from './memberships.service'
 
 export function createCheckoutController(
@@ -90,6 +92,26 @@ export function createChangeOwnPlanController(prisma: PrismaClient, demoModeEnab
         demoModeEnabled,
       })
       res.status(201).json({
+        data,
+        meta: { ...(req.requestId ? { requestId: req.requestId } : {}) },
+      })
+    } catch (error) {
+      next(error)
+    }
+  }
+}
+
+export function createUpdateOwnCoachingController(prisma: PrismaClient) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const data = await updateOwnCoachingPreferences(
+        prisma,
+        req.auth!,
+        req.auth!.member!.id,
+        req.body as CoachingSelectionInput,
+        req.requestId,
+      )
+      res.status(200).json({
         data,
         meta: { ...(req.requestId ? { requestId: req.requestId } : {}) },
       })

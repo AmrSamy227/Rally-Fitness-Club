@@ -235,6 +235,16 @@ export const validatePromotionSchema = z.object({
 })
 export type ValidatePromotionInput = z.infer<typeof validatePromotionSchema>
 
+export const coachingSelectionSchema = z.object({
+  trainingMode: z.enum(TRAINING_MODES).optional(),
+  preferredTrainerId: z.string().uuid().nullable().optional(),
+  preferredClassId: z.string().trim().max(40).nullable().optional(),
+  preferredClassName: z.string().trim().max(80).nullable().optional(),
+  preferredSlotId: z.string().trim().max(60).nullable().optional(),
+  preferredSlotLabel: z.string().trim().max(120).nullable().optional(),
+})
+export type CoachingSelectionInput = z.infer<typeof coachingSelectionSchema>
+
 export const subscriptionCheckoutSchema = z.object({
   planCode: z.string().trim().min(2).max(60),
   termCode: z.string().trim().min(1).max(40),
@@ -244,6 +254,7 @@ export const subscriptionCheckoutSchema = z.object({
   promoCode: z.string().trim().min(2).max(40).optional(),
   autoRenew: z.boolean().optional(),
   scheduledStartAt: z.string().datetime().optional(),
+  coachingSelection: coachingSelectionSchema.optional(),
   guest: z
     .object({
       email: z.string().trim().email('Enter a valid email address.'),
