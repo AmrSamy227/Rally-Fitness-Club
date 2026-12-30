@@ -85,7 +85,7 @@ export function createApp(options: CreateAppOptions): Express {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id', 'X-Checkout-Token'],
       exposedHeaders: ['X-Request-Id', 'Idempotency-Replayed'],
     }),
   )
