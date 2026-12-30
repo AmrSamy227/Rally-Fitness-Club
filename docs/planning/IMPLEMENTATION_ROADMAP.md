@@ -38,12 +38,11 @@ flowchart LR
 
 ---
 
-## Phase 02 — Backend & Database Foundation (D3, Correction E)
-- **Scope**: Express modular monolith (`apps/api`), Prisma schema & initial migration, least-privilege runtime DB role (`rally_api_role`) + separate migration URL (`DIRECT_URL`), default-deny RLS on all `public` tables for PostgREST, Zod env config, Pino logger, Helmet, CORS, rate limiting, `Idempotency-Key` middleware, centralized error handler, Supabase wrappers, idempotent seed script (**1 operational branch** in `branches` + **5 public showcase locations** in `marketing_locations`).
-- **DB Changes**: `branches`, `marketing_locations`, `roles`, `permissions`, `role_permissions`, `audit_logs`, `idempotency_keys`, `site_settings`.
-- **APIs**: `GET /health`, `GET /marketing-locations`, `GET /branches`.
-- **Tests**: Supertest health/error tests; seed idempotency test; verify PostgREST anon key cannot access private tables.
-- **DoD**: Clean migration + seed + API boots cleanly with strict TS.
+## Phase 02 — Backend & Database Foundation (D3, Correction E) *(Closed, Hardened & Committed ✅)*
+- **Completed & Verified (Local PG 19 + Remote Supabase PG 17.12 `pgigibkumyxqkcjaanum`)**: Express modular monolith (`apps/api`) with Helmet, strict CORS allowlist, rate limiting, Pino redaction, request IDs, Zod env/request validation, standardized error/not-found envelopes, graceful shutdown, and DB-backed `Idempotency-Key` middleware (`purgeExpiredIdempotencyKeys`). Prisma 6.19.2 schema & **3 versioned migrations** deployed via `prisma migrate deploy` (`8` foundation tables, `audit_logs` append-only trigger w/ `search_path=""`, `rally_api_role` least-privilege `NOBYPASSRLS` role, default-deny RLS for `anon`/`authenticated`, `_prisma_migrations` grants revoked). Idempotent double-seed (`1` demo branch, `5` canonical marketing locations, `10` roles, `34` permissions, `148` role-permission rows, `10` `site_settings` defaults). Restricted `rally_api_user` provisioned on Supabase (`:6543?pgbouncer=true&sslmode=require`). Endpoints `/api/v1/health`, `/api/v1/branches`, `/api/v1/marketing-locations` verified live against remote Supabase. Typed frontend client boundary in `apps/web/src/lib/api/`.
+- **Verified**: **19/19 Vitest + Supertest tests** (local PG 19 under simulated non-superuser owner + `rally_api_user`), **live remote Supabase `rally_api_user` privilege probe** (all 9 forbidden DDL/write statements denied `42501`, zero-residue `idempotency_keys` CRUD ok), **live PostgREST `anon` probe** (`HTTP 401`), **Security Advisor `0011` cleared**, **live Express API checks** (`200`/`400`/`404` with `sslmode=require`).
+- **Logs**: [PHASE_02_LOG.md](../implementation/PHASE_02_LOG.md) · [PHASE_02_SUPABASE_AUDIT.md](../implementation/PHASE_02_SUPABASE_AUDIT.md)
+- **Next**: **Phase 03 — Authentication, Guest Identity & Multi-Role RBAC**.
 
 ---
 

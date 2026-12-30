@@ -6,6 +6,9 @@ apps/*/dist
 packages/*/dist
 .vercel
 *.local
+.env
+.env.*
+!.env.example
 .DS_Store
 .agent
 .agent.zip

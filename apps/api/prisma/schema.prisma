@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum LocationStatus {
+  OPEN
+  COMING_SOON
+  PROPOSED
+
+  @@map("location_status")
+}
+
+enum IdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+
+  @@map("idempotency_status")
+}
+
+model Branch {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String   @unique
+  name          String
+  city          String
+  address       String
+  phone         String
+  email         String?
+  hoursJson     Json     @default("{}") @map("hours_json")
+  amenitiesJson Json     @default("[]") @map("amenities_json")
+  isActive      Boolean  @default(true) @map("is_active")
+  isDemo        Boolean  @default(false) @map("is_demo")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  marketingLocation MarketingLocation?
+  auditLogs         AuditLog[]
+
+  @@index([isActive], map: "idx_branches_is_active")
+  @@map("branches")
+}
+
+model MarketingLocation {
+  id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                String         @unique
+  name                String
+  city                String
+  region              String
+  displayAddress      String         @map("display_address")
+  lat                 Decimal        @db.Decimal(9, 6)
+  lng                 Decimal        @db.Decimal(9, 6)
+  locationStatus      LocationStatus @default(PROPOSED) @map("location_status")
+  operationalBranchId String?        @unique @map("operational_branch_id") @db.Uuid
+  hoursLabel          String         @map("hours_label")
+  amenitiesPreview    String[]       @default([]) @map("amenities_preview")
+  imageUrl            String?        @map("image_url")
+  sortOrder           Int            @default(0) @map("sort_order")
+  isPublic            Boolean        @default(true) @map("is_public")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  operationalBranch Branch? @relation(fields: [operationalBranchId], references: [id], onDelete: SetNull)
+
+  @@index([isPublic, sortOrder], map: "idx_marketing_locations_public_sort")
+  @@index([locationStatus], map: "idx_marketing_locations_status")
+  @@index([region], map: "idx_marketing_locations_region")
+  @@map("marketing_locations")
+}
+
+model Role {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String   @unique
+  label       String
+  description String   @default("")
+  isSystem    Boolean  @default(true) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String   @unique
+  domain      String
+  description String   @default("")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  rolePermissions RolePermission[]
+
+  @@index([domain], map: "idx_permissions_domain")
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId], map: "idx_role_permissions_permission_id")
+  @@map("role_permissions")
+}
+
+model AuditLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId      String?  @map("actor_id")
+  actorRole    String?  @map("actor_role")
+  action       String
+  entityType   String   @map("entity_type")
+  entityId     String   @map("entity_id")
+  branchId     String?  @map("branch_id") @db.Uuid
+  requestId    String?  @map("request_id")
+  reason       String?
+  metadataJson Json     @default("{}") @map("metadata_json")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId], map: "idx_audit_logs_entity")
+  @@index([actorId, createdAt], map: "idx_audit_logs_actor_created")
+  @@index([branchId], map: "idx_audit_logs_branch_id")
+  @@index([createdAt], map: "idx_audit_logs_created_at")
+  @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope            String
+  key              String
+  requestHash      String            @map("request_hash")
+  status           IdempotencyStatus @default(IN_PROGRESS)
+  responseStatus   Int?              @map("response_status")
+  responseBodyJson Json?             @map("response_body_json")
+  expiresAt        DateTime          @map("expires_at") @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([scope, key], map: "uniq_idempotency_scope_key")
+  @@index([expiresAt], map: "idx_idempotency_expires_at")
+  @@map("idempotency_keys")
+}
+
+model SiteSetting {
+  key              String   @id
+  valueJson        Json     @map("value_json")
+  description      String   @default("")
+  isPublic         Boolean  @default(false) @map("is_public")
+  updatedByActorId String?  @map("updated_by_actor_id")
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("site_settings")
+}

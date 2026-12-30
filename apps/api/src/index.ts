@@ -1,9 +1,15 @@
-import { ROLE_KEYS, PERMISSION_KEYS } from '@rally/shared'
+import { startServer } from './server'
 
-/** Reserved Phase 02 API workspace entry — verifies cross-workspace @rally/shared imports. */
-export const API_BOUNDARY_META = {
-  service: '@rally/api',
-  phase: 'RESERVED_FOR_PHASE_02',
-  rolesCount: ROLE_KEYS.length,
-  permissionsCount: PERMISSION_KEYS.length,
-} as const
+export { createApp } from './app'
+export { loadEnv } from './config/env'
+
+// Only auto-start when executed directly as entrypoint
+const isDirectRun =
+  typeof process !== 'undefined' &&
+  Array.isArray(process.argv) &&
+  process.argv[1] !== undefined &&
+  /(?:index|server)\.(?:ts|js|mjs)$/.test(process.argv[1])
+
+if (isDirectRun) {
+  startServer()
+}

@@ -13,6 +13,9 @@
     "dev:web": "pnpm --filter @rally/web dev",
     "build:web": "pnpm --filter @rally/web build",
     "start:web": "pnpm --filter @rally/web start",
+    "dev:api": "pnpm --filter @rally/api dev",
+    "build:api": "pnpm --filter @rally/api build",
+    "test:api": "pnpm --filter @rally/api test",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint",
     "check:all": "pnpm typecheck && pnpm lint && pnpm build:web"

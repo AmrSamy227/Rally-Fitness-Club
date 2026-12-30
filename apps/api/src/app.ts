@@ -1,0 +1,96 @@
+import express, { Router, type Express } from 'express'
+import cors from 'cors'
+import rateLimit from 'express-rate-limit'
+import helmet from 'helmet'
+import type { PrismaClient } from '@prisma/client'
+import type { ApiErrorResponse } from '@rally/shared'
+import type { Logger } from 'pino'
+
+import type { AppEnv } from './config/env'
+import { createLogger } from './config/logger'
+import { AppError, createErrorHandler } from './middleware/errors'
+import { createHttpLogger } from './middleware/httpLogger'
+import { notFoundHandler } from './middleware/notFound'
+import { requestIdMiddleware } from './middleware/requestId'
+import { createBranchesRouter } from './modules/branches/branches.router'
+import { createHealthRouter } from './modules/health/health.router'
+import { createMarketingLocationsRouter } from './modules/marketing-locations/marketing-locations.router'
+
+export type CreateAppOptions = {
+  env: AppEnv
+  prisma: PrismaClient
+  logger?: Logger
+  /** Optional hook strictly for testing middleware (e.g. idempotency) on the real Express pipeline. */
+  mountTestRoutes?: (router: Router) => void
+}
+
+export function createApp(options: CreateAppOptions): Express {
+  const { env, prisma } = options
+  const logger = options.logger ?? createLogger(env.LOG_LEVEL)
+  const isProduction = env.NODE_ENV === 'production'
+  const allowedOrigins = new Set(env.CORS_ORIGINS)
+
+  const app = express()
+  app.disable('x-powered-by')
+
+  app.use(requestIdMiddleware)
+  app.use(createHttpLogger(logger))
+  app.use(helmet())
+
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true)
+          return
+        }
+        if (allowedOrigins.has(origin)) {
+          callback(null, true)
+          return
+        }
+        callback(new AppError(403, 'FORBIDDEN', 'Origin is not allowed by CORS policy.'))
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id', 'Idempotency-Replayed'],
+    }),
+  )
+
+  app.use(
+    rateLimit({
+      windowMs: env.RATE_LIMIT_WINDOW_MS,
+      max: env.RATE_LIMIT_MAX,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      handler: (req, res) => {
+        const payload: ApiErrorResponse = {
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Too many requests. Please slow down and try again.',
+            ...(req.requestId ? { requestId: req.requestId } : {}),
+          },
+        }
+        res.status(429).json(payload)
+      },
+    }),
+  )
+
+  app.use(express.json({ limit: '1mb' }))
+
+  const apiV1 = Router()
+  apiV1.use('/health', createHealthRouter(prisma))
+  apiV1.use('/branches', createBranchesRouter(prisma))
+  apiV1.use('/marketing-locations', createMarketingLocationsRouter(prisma))
+
+  if (options.mountTestRoutes) {
+    options.mountTestRoutes(apiV1)
+  }
+
+  app.use('/api/v1', apiV1)
+
+  app.use(notFoundHandler)
+  app.use(createErrorHandler(logger, isProduction))
+
+  return app
+}
