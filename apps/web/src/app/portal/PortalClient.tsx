@@ -3,8 +3,11 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import QRCode from 'qrcode'
 import type {
+  AttendanceRecordDto,
   AuthMeDto,
+  DigitalCardDto,
   PaymentTransactionDto,
   SubscriptionDto,
   VisitLedgerEntryDto,
@@ -19,6 +22,7 @@ import {
   fetchOwnPayments,
   fetchOwnSubscriptions,
 } from '@/lib/api/memberships'
+import { fetchOwnAttendance, fetchOwnCard, rotateOwnCard } from '@/lib/api/reception'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 
 type PortalClientProps = {
@@ -33,6 +37,10 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
   const [subscriptions, setSubscriptions] = useState<SubscriptionDto[]>([])
   const [visitLedger, setVisitLedger] = useState<VisitLedgerEntryDto[]>([])
   const [payments, setPayments] = useState<PaymentTransactionDto[]>([])
+  const [card, setCard] = useState<DigitalCardDto | null>(null)
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
+  const [rotatingCard, setRotatingCard] = useState(false)
+  const [attendance, setAttendance] = useState<AttendanceRecordDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [claimMessage, setClaimMessage] = useState<string | null>(null)
@@ -62,9 +70,11 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
       setMe(authMe)
 
       if (authMe.member) {
-        const [subData, payData] = await Promise.all([
+        const [subData, payData, cardData, attData] = await Promise.all([
           fetchOwnSubscriptions(session.access_token).catch(() => null),
           fetchOwnPayments(session.access_token).catch(() => null),
+          fetchOwnCard(session.access_token).catch(() => null),
+          fetchOwnAttendance(session.access_token).catch(() => null),
         ])
         if (subData) {
           setSubscriptions(subData.subscriptions)
@@ -72,6 +82,22 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
         }
         if (payData) {
           setPayments(payData)
+        }
+        if (cardData) {
+          setCard(cardData)
+          if (cardData.qrPayload) {
+            const url = await QRCode.toDataURL(cardData.qrPayload, {
+              width: 192,
+              margin: 1,
+              color: { dark: '#111111', light: '#ffffff' },
+            }).catch(() => null)
+            setQrDataUrl(url)
+          } else {
+            setQrDataUrl(null)
+          }
+        }
+        if (attData) {
+          setAttendance(attData)
         }
       }
     } catch (err) {
@@ -111,6 +137,34 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
     }
   }
 
+  async function handleRotateCard() {
+    setRotatingCard(true)
+    setError(null)
+    try {
+      const supabase = createSupabaseBrowserClient()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.access_token) return
+      const nextCard = await rotateOwnCard(session.access_token)
+      if (nextCard) {
+        setCard(nextCard)
+        if (nextCard.qrPayload) {
+          const url = await QRCode.toDataURL(nextCard.qrPayload, {
+            width: 192,
+            margin: 1,
+            color: { dark: '#111111', light: '#ffffff' },
+          }).catch(() => null)
+          setQrDataUrl(url)
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to rotate digital card.')
+    } finally {
+      setRotatingCard(false)
+    }
+  }
+
   async function handleSignOut() {
     setSigningOut(true)
     try {
@@ -135,6 +189,11 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
           </Link>
 
           <div className="flex items-center gap-2">
+            {me?.effectivePermissions.includes('reception:checkin') && (
+              <Button href="/reception" variant="primary" size="sm">
+                Reception Desk
+              </Button>
+            )}
             <Button href="/memberships" variant="neutral" size="sm">
               Plans
             </Button>
@@ -251,6 +310,74 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
           <>
             <section className="rounded-xl border border-ink/10 bg-surface p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-ink">Digital Membership Card</h2>
+                  <p className="mt-1 text-xs text-text-secondary">
+                    Opaque rotating QR &amp; barcode for front-desk check-in. Zero personal data is embedded in the code.
+                  </p>
+                </div>
+                {card && (
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={card.status} />
+                    <Button
+                      variant="neutral"
+                      size="sm"
+                      loading={rotatingCard}
+                      onClick={handleRotateCard}
+                    >
+                      Rotate QR
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {card ? (
+                <div className="mt-4 flex flex-col gap-4 rounded-lg border border-ink/10 bg-canvas p-4 sm:flex-row sm:items-center">
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt="Member QR check-in code"
+                      className="h-36 w-36 shrink-0 rounded border border-ink/10 bg-white p-1.5"
+                    />
+                  ) : (
+                    <div className="flex h-36 w-36 shrink-0 items-center justify-center rounded border border-ink/10 bg-white text-xs text-text-muted">
+                      {card.status === 'REVOKED' ? 'Card Revoked' : 'QR Unavailable'}
+                    </div>
+                  )}
+                  <dl className="grid flex-1 grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Member</dt>
+                      <dd className="mt-0.5 font-semibold text-ink">{card.memberName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Member ID</dt>
+                      <dd className="mt-0.5 font-mono text-xs text-ink">{card.memberNumber}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Barcode</dt>
+                      <dd className="mt-0.5 font-mono text-xs text-ink">{card.barcodeValue}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Issued</dt>
+                      <dd className="mt-0.5 text-xs text-text-secondary">
+                        {new Date(card.issuedAt).toLocaleString()}
+                      </dd>
+                    </div>
+                    {card.revokedReason && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Revocation Note</dt>
+                        <dd className="mt-0.5 text-xs text-danger">{card.revokedReason}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-text-secondary">Digital card will appear once your profile is active.</p>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-ink/10 bg-surface p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-ink">Subscriptions &amp; Access Passes</h2>
                 <Button href="/memberships" variant="neutral" size="sm">
                   Add / Upgrade Plan
@@ -297,6 +424,35 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-ink/10 bg-surface p-6">
+              <h2 className="text-base font-bold text-ink">Recent Attendance</h2>
+              {attendance.length === 0 ? (
+                <p className="mt-4 text-sm text-text-secondary">No check-ins recorded yet.</p>
+              ) : (
+                <div className="mt-4 space-y-2.5">
+                  {attendance.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 bg-canvas p-3 text-sm"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-ink">{rec.branchName ?? 'RALLY Branch'}</span>
+                          <Badge tone="neutral">{rec.credentialType}</Badge>
+                          {rec.isCorrected && <Badge tone="warning">Corrected</Badge>}
+                        </div>
+                        <p className="mt-0.5 text-xs text-text-secondary">
+                          {rec.accessPointName ?? 'Front Desk'} &bull; In: {new Date(rec.checkedInAt).toLocaleString()}
+                          {rec.checkedOutAt ? ` • Out: ${new Date(rec.checkedOutAt).toLocaleString()}` : ' • Open session'}
+                        </p>
+                      </div>
+                      <StatusBadge status={rec.checkedOutAt ? 'COMPLETED' : 'ACTIVE'} />
+                    </div>
+                  ))}
                 </div>
               )}
             </section>
