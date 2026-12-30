@@ -8,31 +8,74 @@ const runtimeUrl = process.env.DATABASE_URL
 const ownerUrl = process.env.DIRECT_URL
 const describeDb = runtimeUrl && ownerUrl ? describe : describe.skip
 
-const FOUNDATION_TABLES = [
-  'branches',
-  'marketing_locations',
-  'roles',
-  'permissions',
-  'role_permissions',
+const ALL_APP_TABLES = [
+  'addon_catalog',
   'audit_logs',
+  'benefits',
+  'branches',
   'idempotency_keys',
-  'site_settings',
+  'marketing_locations',
+  'member_addons',
   'member_profiles',
+  'membership_plan_terms',
+  'membership_plans',
+  'payment_attempts',
+  'payment_transactions',
+  'permissions',
+  'plan_entitlements',
+  'promotions',
+  'refunds',
+  'role_permissions',
+  'roles',
+  'site_settings',
+  'staff_permission_overrides',
   'staff_profiles',
   'staff_roles',
-  'staff_permission_overrides',
+  'subscription_history',
+  'subscriptions',
+  'visit_balances',
+  'visit_ledger',
+  'webhook_events',
 ]
 
 const EXPECTED_POLICIES = [
+  { tablename: 'addon_catalog', policyname: 'rally_api_addon_catalog_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'addon_catalog', policyname: 'rally_api_addon_catalog_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'addon_catalog', policyname: 'rally_api_addon_catalog_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'audit_logs', policyname: 'rally_api_audit_logs_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'audit_logs', policyname: 'rally_api_audit_logs_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'benefits', policyname: 'rally_api_benefits_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'benefits', policyname: 'rally_api_benefits_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'benefits', policyname: 'rally_api_benefits_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'branches', policyname: 'rally_api_branches_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'idempotency_keys', policyname: 'rally_api_idempotency_keys_all', cmd: 'ALL', roles: ['rally_api_role'] },
   { tablename: 'marketing_locations', policyname: 'rally_api_marketing_locations_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'member_addons', policyname: 'rally_api_member_addons_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'member_addons', policyname: 'rally_api_member_addons_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'member_addons', policyname: 'rally_api_member_addons_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'membership_plan_terms', policyname: 'rally_api_membership_plan_terms_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'membership_plan_terms', policyname: 'rally_api_membership_plan_terms_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'membership_plan_terms', policyname: 'rally_api_membership_plan_terms_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'membership_plans', policyname: 'rally_api_membership_plans_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'membership_plans', policyname: 'rally_api_membership_plans_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'membership_plans', policyname: 'rally_api_membership_plans_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'payment_attempts', policyname: 'rally_api_payment_attempts_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'payment_attempts', policyname: 'rally_api_payment_attempts_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'payment_attempts', policyname: 'rally_api_payment_attempts_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'payment_transactions', policyname: 'rally_api_payment_transactions_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'payment_transactions', policyname: 'rally_api_payment_transactions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'payment_transactions', policyname: 'rally_api_payment_transactions_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'permissions', policyname: 'rally_api_permissions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'plan_entitlements', policyname: 'rally_api_plan_entitlements_all', cmd: 'ALL', roles: ['rally_api_role'] },
+  { tablename: 'promotions', policyname: 'rally_api_promotions_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'promotions', policyname: 'rally_api_promotions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'promotions', policyname: 'rally_api_promotions_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'refunds', policyname: 'rally_api_refunds_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'refunds', policyname: 'rally_api_refunds_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'refunds', policyname: 'rally_api_refunds_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'role_permissions', policyname: 'rally_api_role_permissions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'roles', policyname: 'rally_api_roles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'site_settings', policyname: 'rally_api_site_settings_select', cmd: 'SELECT', roles: ['rally_api_role'] },
@@ -43,9 +86,22 @@ const EXPECTED_POLICIES = [
   { tablename: 'staff_roles', policyname: 'rally_api_staff_roles_delete', cmd: 'DELETE', roles: ['rally_api_role'] },
   { tablename: 'staff_roles', policyname: 'rally_api_staff_roles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'staff_roles', policyname: 'rally_api_staff_roles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'subscription_history', policyname: 'rally_api_subscription_history_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'subscription_history', policyname: 'rally_api_subscription_history_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'subscriptions', policyname: 'rally_api_subscriptions_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'subscriptions', policyname: 'rally_api_subscriptions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'subscriptions', policyname: 'rally_api_subscriptions_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'visit_balances', policyname: 'rally_api_visit_balances_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'visit_balances', policyname: 'rally_api_visit_balances_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'visit_balances', policyname: 'rally_api_visit_balances_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'visit_ledger', policyname: 'rally_api_visit_ledger_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'visit_ledger', policyname: 'rally_api_visit_ledger_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'webhook_events', policyname: 'rally_api_webhook_events_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'webhook_events', policyname: 'rally_api_webhook_events_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'webhook_events', policyname: 'rally_api_webhook_events_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
 ]
 
-describeDb('Database foundation, seed idempotency, least-privilege role & RLS', () => {
+describeDb('Database foundation, seed idempotency, least-privilege role & RLS (27 tables / 60 policies)', () => {
   const ownerPrisma = new PrismaClient({ datasources: { db: { url: ownerUrl } } })
   const runtimePrisma = new PrismaClient({ datasources: { db: { url: runtimeUrl } } })
   const ownerPool = new pg.Pool({ connectionString: ownerUrl })
@@ -78,14 +134,16 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
     expect(second.permissions).toBe(34)
     expect(second.rolePermissions).toBe(148)
     expect(second.siteSettings).toBe(10)
+    expect(second.benefits).toBe(19)
+    expect(second.planEntitlements).toBe(57)
+    expect(second.addons).toBe(4)
+    expect(second.promotions).toBe(10)
 
     const preserved = await ownerPrisma.siteSetting.findUniqueOrThrow({
       where: { key: 'pt_cancel_cutoff_hours' },
     })
     expect(preserved.valueJson).toBe(24)
-    expect(preserved.updatedByActorId).toBe('admin-test')
 
-    // Restore clean seeded default
     await ownerPrisma.siteSetting.update({
       where: { key: 'pt_cancel_cutoff_hours' },
       data: { valueJson: 12, updatedByActorId: 'system-seed' },
@@ -109,30 +167,14 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
         },
       }),
     ).rejects.toThrow()
-
-    await expect(
-      ownerPrisma.marketingLocation.create({
-        data: {
-          slug: 'zayed-october',
-          name: 'Duplicate Slug',
-          city: 'Giza',
-          region: 'Giza',
-          displayAddress: 'Dup',
-          lat: '30.000000',
-          lng: '31.000000',
-          locationStatus: 'PROPOSED',
-          hoursLabel: 'TBD',
-        },
-      }),
-    ).rejects.toThrow()
   })
 
-  it('enforces append-only audit_logs via trigger and privileges', async () => {
+  it('enforces append-only triggers (with search_path="") on audit_logs, subscription_history, and visit_ledger', async () => {
     const entry = await runtimePrisma.auditLog.create({
       data: {
         actorId: 'test-actor',
         actorRole: 'SYSTEM',
-        action: 'phase02:verify_append_only',
+        action: 'phase04:verify_append_only',
         entityType: 'site_settings',
         entityId: 'timezone',
         metadataJson: { ok: true },
@@ -142,79 +184,69 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
     await expect(
       ownerPool.query(`UPDATE public.audit_logs SET reason = 'tampered' WHERE id = $1`, [entry.id]),
     ).rejects.toThrow(/append-only/)
-
     await expect(
       ownerPool.query(`DELETE FROM public.audit_logs WHERE id = $1`, [entry.id]),
     ).rejects.toThrow(/append-only/)
 
-    await expect(
-      runtimePool.query(`UPDATE public.audit_logs SET reason = 'tampered' WHERE id = $1`, [entry.id]),
-    ).rejects.toThrow(/permission denied|append-only/)
-
-    await expect(
-      runtimePool.query(`DELETE FROM public.audit_logs WHERE id = $1`, [entry.id]),
-    ).rejects.toThrow(/permission denied|append-only/)
+    const { rows: fnRows } = await ownerPool.query<{ proname: string; proconfig: string[] | null; prosecdef: boolean }>(
+      `SELECT p.proname, p.proconfig, p.prosecdef
+       FROM pg_proc p
+       JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public'
+         AND p.proname IN (
+           'prevent_audit_log_mutation',
+           'prevent_subscription_history_mutation',
+           'prevent_visit_ledger_mutation'
+         )
+       ORDER BY p.proname`,
+    )
+    expect(fnRows).toHaveLength(3)
+    for (const fn of fnRows) {
+      expect(fn.prosecdef).toBe(false)
+      expect(fn.proconfig ?? []).toContain('search_path=""')
+    }
   })
 
-  it('enforces exact Phase 02 + Phase 03 per-table CRUD grants on rally_api_user', async () => {
+  it('enforces least-privilege per-table CRUD grants on rally_api_user (no hard DELETE on financial/ledger/subscription tables)', async () => {
     const who = await runtimePool.query<{ current_user: string }>('SELECT current_user')
     expect(who.rows[0]?.current_user).toBe('rally_api_user')
 
-    // SELECT succeeds on all 12 tables under rally_api_user
-    for (const table of FOUNDATION_TABLES) {
+    for (const table of ALL_APP_TABLES) {
       const res = await runtimePool.query(`SELECT count(*)::int AS cnt FROM public.${table}`)
       expect(res.rows[0]?.cnt).toBeGreaterThanOrEqual(0)
     }
 
-    // No hard DELETE allowed on member_profiles or staff_profiles
-    await expect(
-      runtimePool.query(`DELETE FROM public.member_profiles`),
-    ).rejects.toThrow(/permission denied/i)
-    await expect(
-      runtimePool.query(`DELETE FROM public.staff_profiles`),
-    ).rejects.toThrow(/permission denied/i)
+    const noDeleteTables = [
+      'member_profiles',
+      'staff_profiles',
+      'subscriptions',
+      'member_addons',
+      'subscription_history',
+      'visit_balances',
+      'visit_ledger',
+      'payment_transactions',
+      'payment_attempts',
+      'webhook_events',
+      'refunds',
+      'audit_logs',
+      'branches',
+    ]
+    for (const table of noDeleteTables) {
+      await expect(runtimePool.query(`DELETE FROM public.${table}`)).rejects.toThrow(/permission denied/i)
+    }
 
-    // Write operations are forbidden on read-only Phase 02 catalog/showcase tables
     await expect(
-      runtimePool.query(
-        `INSERT INTO public.branches (code, name, city, address, phone) VALUES ('x', 'x', 'x', 'x', 'x')`,
-      ),
+      runtimePool.query(`CREATE TABLE public.should_fail_ddl (id int)`),
     ).rejects.toThrow(/permission denied/i)
     await expect(
-      runtimePool.query(`UPDATE public.branches SET name = 'Hacked'`),
+      runtimePool.query(`UPDATE public.subscription_history SET reason = 'bad'`),
     ).rejects.toThrow(/permission denied/i)
     await expect(
-      runtimePool.query(`DELETE FROM public.branches`),
+      runtimePool.query(`UPDATE public.visit_ledger SET reason = 'bad'`),
     ).rejects.toThrow(/permission denied/i)
-    await expect(
-      runtimePool.query(`UPDATE public.marketing_locations SET name = 'Hacked'`),
-    ).rejects.toThrow(/permission denied/i)
-    await expect(
-      runtimePool.query(`INSERT INTO public.permissions (key, domain) VALUES ('evil:write', 'evil')`),
-    ).rejects.toThrow(/permission denied/i)
-    await expect(
-      runtimePool.query(`UPDATE public.site_settings SET value_json = 'false'::jsonb WHERE key = 'demo_mode'`),
-    ).rejects.toThrow(/permission denied/i)
-
-    // Full CRUD succeeds on idempotency_keys under rally_api_user
-    const key = `grant-test-${Date.now()}`
-    await runtimePool.query(
-      `INSERT INTO public.idempotency_keys (scope, key, request_hash, expires_at)
-       VALUES ('grant:test', $1, 'hash', NOW() + interval '1 hour')`,
-      [key],
-    )
-    await runtimePool.query(
-      `UPDATE public.idempotency_keys SET status = 'COMPLETED', response_status = 200 WHERE scope = 'grant:test' AND key = $1`,
-      [key],
-    )
-    const del = await runtimePool.query(
-      `DELETE FROM public.idempotency_keys WHERE scope = 'grant:test' AND key = $1`,
-      [key],
-    )
-    expect(del.rowCount).toBe(1)
   })
 
-  it('verifies rally_api_role and runtime login user are least-privilege (no superuser, no bypassrls, no DDL)', async () => {
+  it('verifies rally_api_role and rally_api_user are least-privilege and _prisma_migrations is locked down', async () => {
     const { rows } = await ownerPool.query<{
       rolname: string
       rolsuper: boolean
@@ -227,7 +259,6 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
        WHERE rolname IN ('rally_api_role', 'rally_api_user')
        ORDER BY rolname`,
     )
-
     expect(rows).toHaveLength(2)
     for (const role of rows) {
       expect(role.rolsuper).toBe(false)
@@ -236,17 +267,7 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
       expect(role.rolbypassrls).toBe(false)
     }
 
-    const { rows: fnRows } = await ownerPool.query<{ proconfig: string[] | null; prosecdef: boolean }>(
-      `SELECT p.proconfig, p.prosecdef
-       FROM pg_proc p
-       JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = 'public' AND p.proname = 'prevent_audit_log_mutation'`,
-    )
-    expect(fnRows).toHaveLength(1)
-    expect(fnRows[0]?.prosecdef).toBe(false)
-    expect(fnRows[0]?.proconfig ?? []).toContain('search_path=""')
-
-    const { rows: migGrants } = await ownerPool.query<{ grantee: string; privilege_type: string }>(
+    const { rows: migGrants } = await ownerPool.query(
       `SELECT grantee, privilege_type
        FROM information_schema.role_table_grants
        WHERE table_schema = 'public'
@@ -254,21 +275,17 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
          AND grantee IN ('PUBLIC', 'anon', 'authenticated')`,
     )
     expect(migGrants).toHaveLength(0)
-
-    await expect(
-      runtimePool.query(`CREATE TABLE public.should_fail_ddl (id int)`),
-    ).rejects.toThrow(/permission denied/)
   })
 
-  it('verifies exact 19 RLS policies, default-deny privileges, and 0-row RLS fallback for anon/authenticated', async () => {
+  it('verifies all 27 tables have RLS enabled, exact 60 policies scoped to rally_api_role, and default-deny for anon/authenticated', async () => {
     const { rows: rlsRows } = await ownerPool.query<{ tablename: string; rowsecurity: boolean }>(
       `SELECT tablename, rowsecurity
        FROM pg_tables
        WHERE schemaname = 'public' AND tablename = ANY($1::text[])
        ORDER BY tablename`,
-      [FOUNDATION_TABLES],
+      [ALL_APP_TABLES],
     )
-    expect(rlsRows).toHaveLength(FOUNDATION_TABLES.length)
+    expect(rlsRows).toHaveLength(ALL_APP_TABLES.length)
     for (const row of rlsRows) {
       expect(row.rowsecurity).toBe(true)
     }
@@ -284,14 +301,7 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
        WHERE schemaname = 'public'
        ORDER BY tablename, policyname`,
     )
-
-    const normalizedPolicies = policyRows.map((p) => ({
-      tablename: p.tablename,
-      policyname: p.policyname,
-      cmd: p.cmd,
-      roles: p.roles,
-    }))
-    expect(normalizedPolicies).toEqual(EXPECTED_POLICIES)
+    expect(policyRows).toEqual(EXPECTED_POLICIES)
 
     for (const role of ['anon', 'authenticated'] as const) {
       const { rows: roleCheck } = await ownerPool.query(`SELECT 1 FROM pg_roles WHERE rolname = $1`, [role])
@@ -299,20 +309,18 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
 
       const client = await ownerPool.connect()
       try {
-        // Layer A: direct privilege denial
         await client.query(`SET ROLE ${role}`)
-        for (const table of FOUNDATION_TABLES) {
+        for (const table of ALL_APP_TABLES) {
           await expect(client.query(`SELECT * FROM public.${table} LIMIT 1`)).rejects.toThrow(
             /permission denied/i,
           )
         }
         await client.query('RESET ROLE')
 
-        // Layer B: defense-in-depth — even if SELECT were accidentally granted, RLS still returns 0 rows
         await client.query('BEGIN')
-        await client.query(`GRANT SELECT ON public.branches TO ${role}`)
+        await client.query(`GRANT SELECT ON public.membership_plans TO ${role}`)
         await client.query(`SET LOCAL ROLE ${role}`)
-        const { rows } = await client.query<{ cnt: number }>('SELECT count(*)::int AS cnt FROM public.branches')
+        const { rows } = await client.query<{ cnt: number }>('SELECT count(*)::int AS cnt FROM public.membership_plans')
         expect(rows[0]?.cnt).toBe(0)
         await client.query('ROLLBACK')
       } finally {

@@ -285,32 +285,28 @@ export async function handleProviderWebhook(
   }
 
   return prisma.$transaction(async (tx) => {
-    const existingEvent = await tx.webhookEvent.findUnique({
-      where: {
-        provider_providerEventId: {
-          provider: providerEnum,
-          providerEventId: verified.providerEventId,
-        },
-      },
-    })
-    if (existingEvent) {
-      return { duplicate: true, status: 'ALREADY_PROCESSED' }
-    }
-
     const payment = verified.paymentReference
       ? await tx.paymentTransaction.findUnique({ where: { reference: verified.paymentReference } })
       : null
 
-    await tx.webhookEvent.create({
-      data: {
-        provider: providerEnum,
-        providerEventId: verified.providerEventId,
-        paymentId: payment?.id ?? null,
-        signatureValid: true,
-        payloadJson: (verified.rawPayload ?? {}) as object,
-        processedAt: new Date(),
-      },
-    })
+    // Atomic conflict-safe webhook deduplication under concurrent retries (never throws 409)
+    const insertedCount = await tx.$executeRaw`
+      INSERT INTO public.webhook_events (
+        provider, provider_event_id, payment_id, signature_valid, payload_json, processed_at
+      )
+      VALUES (
+        ${providerEnum}::"payment_provider",
+        ${verified.providerEventId},
+        ${payment?.id ?? null}::uuid,
+        true,
+        ${JSON.stringify(verified.rawPayload ?? {})}::jsonb,
+        NOW()
+      )
+      ON CONFLICT (provider, provider_event_id) DO NOTHING
+    `
+    if (insertedCount === 0) {
+      return { duplicate: true, status: 'ALREADY_PROCESSED' }
+    }
 
     if (!payment) {
       return { duplicate: false, status: 'PAYMENT_NOT_FOUND' }
