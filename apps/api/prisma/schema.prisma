@@ -237,6 +237,12 @@ model Branch {
   accessPoints        AccessPoint[]
   attendanceRecords   AttendanceRecord[]
   accessLogs          AccessLog[]
+  primaryTrainers     TrainerProfile[]
+  trainerAvailability TrainerAvailability[]
+  trainerExceptions   TrainerAvailabilityException[]
+  trainerAssignments  TrainerAssignment[]
+  ptPackages          MemberPtPackage[]
+  ptSessions          PtSession[]
 
   @@index([isActive], map: "idx_branches_is_active")
   @@map("branches")
@@ -389,6 +395,9 @@ model MemberProfile {
   accessCredentials   AccessCredential[]
   attendanceRecords   AttendanceRecord[]
   accessLogs          AccessLog[]
+  trainerAssignments  TrainerAssignment[]
+  ptPackages          MemberPtPackage[]
+  ptSessions          PtSession[]
 
   @@index([homeBranchId], map: "idx_member_profiles_home_branch_id")
   @@index([identityStatus], map: "idx_member_profiles_identity_status")
@@ -417,6 +426,9 @@ model StaffProfile {
   initiatedRefunds    Refund[]                  @relation("RefundInitiator")
   checkedInRecords    AttendanceRecord[]        @relation("ReceptionAttendanceStaff")
   accessLogEntries    AccessLog[]               @relation("ReceptionAccessLogStaff")
+  trainerProfile      TrainerProfile?
+  assignedTrainers    TrainerAssignment[]       @relation("TrainerAssignmentActor")
+  ptLedgerActions     PtSessionLedger[]         @relation("PtLedgerActor")
 
   @@index([defaultBranchId], map: "idx_staff_profiles_default_branch_id")
   @@index([status], map: "idx_staff_profiles_status")
@@ -750,6 +762,7 @@ model PaymentTransaction {
   updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   subscription    Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  ptPackage       MemberPtPackage? @relation(fields: [ptPackageId], references: [id], onDelete: Restrict)
   addonPurchase   MemberAddon?     @relation(fields: [addonPurchaseId], references: [id], onDelete: Restrict)
   member          MemberProfile?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
   branch          Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -934,4 +947,255 @@ model AccessLog {
   @@index([branchId, createdAt(sort: Desc)], map: "idx_access_logs_branch_time")
   @@index([memberId, createdAt(sort: Desc)], map: "idx_access_logs_member_time")
   @@map("access_logs")
+}
+
+// ============================================================
+// Phase 06 — Trainers & Personal Training Management
+// ============================================================
+
+enum TrainerStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+
+  @@map("trainer_status")
+}
+
+enum AssignmentType {
+  PRIMARY
+  SECONDARY
+
+  @@map("assignment_type")
+}
+
+enum PtPackageStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXHAUSTED
+  EXPIRED
+  CANCELLED
+
+  @@map("pt_package_status")
+}
+
+enum PtSessionStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED_FREE
+  CANCELLED_LATE
+  NO_SHOW
+  REJECTED
+
+  @@map("pt_session_status")
+}
+
+enum PtLedgerEntryType {
+  ALLOCATION
+  SESSION_COMPLETED
+  LATE_CANCEL_DEBIT
+  NO_SHOW_DEBIT
+  ADMIN_ADJUSTMENT
+  REVERSAL
+
+  @@map("pt_ledger_entry_type")
+}
+
+model TrainerProfile {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staffId           String?       @unique @map("staff_id") @db.Uuid
+  slug              String        @unique
+  displayName       String        @map("display_name")
+  focus             String
+  bio               String        @default("")
+  specialties       String[]      @default([])
+  qualifications    String[]      @default([])
+  experienceYears   Int           @default(0) @map("experience_years")
+  photoUrl          String?       @map("photo_url")
+  primaryBranchId   String?       @map("primary_branch_id") @db.Uuid
+  assignedBranchIds String[]      @default([]) @map("assigned_branch_ids") @db.Uuid
+  status            TrainerStatus @default(ACTIVE)
+  isBookable        Boolean       @default(true) @map("is_bookable")
+  isPublic          Boolean       @default(true) @map("is_public")
+  sortOrder         Int           @default(0) @map("sort_order")
+  internalNotes     String?       @map("internal_notes")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staff         StaffProfile?                  @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  primaryBranch Branch?                        @relation(fields: [primaryBranchId], references: [id], onDelete: SetNull)
+  availability  TrainerAvailability[]
+  exceptions    TrainerAvailabilityException[]
+  assignments   TrainerAssignment[]
+  ptPackages    MemberPtPackage[]
+  ptSessions    PtSession[]
+
+  @@index([status, isPublic, sortOrder], map: "idx_trainer_profiles_public_sort")
+  @@map("trainer_profiles")
+}
+
+model TrainerAvailability {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trainerId  String   @map("trainer_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  dayOfWeek  Int      @map("day_of_week")
+  startTime  String   @map("start_time")
+  endTime    String   @map("end_time")
+  breakStart String?  @map("break_start")
+  breakEnd   String?  @map("break_end")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  branch  Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([trainerId, branchId, dayOfWeek], map: "idx_trainer_availability_lookup")
+  @@map("trainer_availability")
+}
+
+model TrainerAvailabilityException {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trainerId     String   @map("trainer_id") @db.Uuid
+  branchId      String?  @map("branch_id") @db.Uuid
+  exceptionDate String   @map("exception_date")
+  isDayOff      Boolean  @default(true) @map("is_day_off")
+  startTime     String?  @map("start_time")
+  endTime       String?  @map("end_time")
+  reason        String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  trainer TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  branch  Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([trainerId, exceptionDate], map: "idx_trainer_exceptions_date")
+  @@map("trainer_availability_exceptions")
+}
+
+model TrainerAssignment {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId          String         @map("member_id") @db.Uuid
+  trainerId         String         @map("trainer_id") @db.Uuid
+  assignmentType    AssignmentType @default(PRIMARY) @map("assignment_type")
+  branchId          String?        @map("branch_id") @db.Uuid
+  isActive          Boolean        @default(true) @map("is_active")
+  startedAt         DateTime       @default(now()) @map("started_at") @db.Timestamptz(6)
+  endedAt           DateTime?      @map("ended_at") @db.Timestamptz(6)
+  endedReason       String?        @map("ended_reason")
+  assignedByStaffId String?        @map("assigned_by_staff_id") @db.Uuid
+  notes             String?
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  member          MemberProfile  @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  trainer         TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Restrict)
+  branch          Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  assignedByStaff StaffProfile?  @relation("TrainerAssignmentActor", fields: [assignedByStaffId], references: [id], onDelete: SetNull)
+
+  @@index([memberId, isActive], map: "idx_trainer_assignments_member_active")
+  @@index([trainerId, isActive], map: "idx_trainer_assignments_trainer_active")
+  @@map("trainer_assignments")
+}
+
+model PtPlan {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                String        @unique
+  name                String
+  description         String        @default("")
+  sessionsIncluded    Int           @map("sessions_included")
+  validityDays        Int           @map("validity_days")
+  priceEgp            Decimal?      @map("price_egp") @db.Decimal(10, 2)
+  allowedBranchIds    String[]      @default([]) @map("allowed_branch_ids") @db.Uuid
+  eligibleSpecialties String[]      @default([]) @map("eligible_specialties")
+  catalogStatus       CatalogStatus @default(DRAFT) @map("catalog_status")
+  isActive            Boolean       @default(false) @map("is_active")
+  isPublic            Boolean       @default(false) @map("is_public")
+  isDemo              Boolean       @default(true) @map("is_demo")
+  sortOrder           Int           @default(0) @map("sort_order")
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  packages MemberPtPackage[]
+
+  @@index([isActive, isPublic, sortOrder], map: "idx_pt_plans_public_sort")
+  @@map("pt_plans")
+}
+
+model MemberPtPackage {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId          String          @map("member_id") @db.Uuid
+  ptPlanId          String          @map("pt_plan_id") @db.Uuid
+  branchId          String          @map("branch_id") @db.Uuid
+  assignedTrainerId String?         @map("assigned_trainer_id") @db.Uuid
+  sessionsTotal     Int             @map("sessions_total")
+  sessionsUsed      Int             @default(0) @map("sessions_used")
+  sessionsRemaining Int             @map("sessions_remaining")
+  startsAt          DateTime?       @map("starts_at") @db.Timestamptz(6)
+  expiresAt         DateTime?       @map("expires_at") @db.Timestamptz(6)
+  status            PtPackageStatus @default(ACTIVE)
+  planSnapshotJson  Json            @default("{}") @map("plan_snapshot_json")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  member          MemberProfile        @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  ptPlan          PtPlan               @relation(fields: [ptPlanId], references: [id], onDelete: Restrict)
+  branch          Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assignedTrainer TrainerProfile?      @relation(fields: [assignedTrainerId], references: [id], onDelete: SetNull)
+  sessions        PtSession[]
+  ledgerEntries   PtSessionLedger[]
+  payments        PaymentTransaction[]
+
+  @@index([memberId, status], map: "idx_member_pt_packages_member_status")
+  @@map("member_pt_packages")
+}
+
+model PtSession {
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ptPackageId        String          @map("pt_package_id") @db.Uuid
+  memberId           String          @map("member_id") @db.Uuid
+  trainerId          String          @map("trainer_id") @db.Uuid
+  branchId           String          @map("branch_id") @db.Uuid
+  scheduledStart     DateTime        @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd       DateTime        @map("scheduled_end") @db.Timestamptz(6)
+  status             PtSessionStatus @default(CONFIRMED)
+  completedAt        DateTime?       @map("completed_at") @db.Timestamptz(6)
+  cancelledAt        DateTime?       @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason String?         @map("cancellation_reason")
+  rescheduleCount    Int             @default(0) @map("reschedule_count")
+  sessionNotes       String?         @map("session_notes")
+  progressNotes      String?         @map("progress_notes")
+  checkedInAt        DateTime?       @map("checked_in_at") @db.Timestamptz(6)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  ptPackage     MemberPtPackage   @relation(fields: [ptPackageId], references: [id], onDelete: Restrict)
+  member        MemberProfile     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  trainer       TrainerProfile    @relation(fields: [trainerId], references: [id], onDelete: Restrict)
+  branch        Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  ledgerEntries PtSessionLedger[]
+
+  @@index([trainerId, scheduledStart, scheduledEnd], map: "idx_pt_sessions_trainer_window")
+  @@index([memberId, scheduledStart, scheduledEnd], map: "idx_pt_sessions_member_window")
+  @@index([branchId, scheduledStart], map: "idx_pt_sessions_branch_start")
+  @@map("pt_sessions")
+}
+
+model PtSessionLedger {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ptPackageId    String            @map("pt_package_id") @db.Uuid
+  ptSessionId    String?           @map("pt_session_id") @db.Uuid
+  entryType      PtLedgerEntryType @map("entry_type")
+  delta          Int
+  balanceAfter   Int               @map("balance_after")
+  actorStaffId   String?           @map("actor_staff_id") @db.Uuid
+  idempotencyKey String?           @unique @map("idempotency_key")
+  reason         String            @default("")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ptPackage  MemberPtPackage @relation(fields: [ptPackageId], references: [id], onDelete: Restrict)
+  ptSession  PtSession?      @relation(fields: [ptSessionId], references: [id], onDelete: Restrict)
+  actorStaff StaffProfile?   @relation("PtLedgerActor", fields: [actorStaffId], references: [id], onDelete: SetNull)
+
+  @@index([ptPackageId, createdAt], map: "idx_pt_ledger_package_created")
+  @@map("pt_session_ledger")
 }

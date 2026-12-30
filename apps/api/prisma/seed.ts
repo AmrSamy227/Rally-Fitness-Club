@@ -375,6 +375,158 @@ export async function runSeed(prisma: PrismaClient) {
     }
   }
 
+  // 8. Seed canonical RALLY trainers + DRAFT unpriced PT package templates (idempotent)
+  const flagshipBranch = activeBranches.find((b) => b.code === 'flagship-new-cairo') ?? activeBranches[0]
+  if (flagshipBranch) {
+    const canonicalCoaches = [
+      {
+        slug: 'salma',
+        displayName: 'Salma Nabil',
+        focus: 'HIIT & conditioning',
+        bio: 'Loud, quick and impossible to coast around. Salma scales every round, so your first class and your fiftieth both feel like work.',
+        specialties: ['HIIT', 'Conditioning', 'Fat Loss'],
+        qualifications: ['NASM-CPT', 'HIIT Specialist'],
+        experienceYears: 6,
+        photoUrl: '/images/trainers/salma.png',
+        sortOrder: 1,
+      },
+      {
+        slug: 'karim',
+        displayName: 'Karim Fouad',
+        focus: 'Cycling & endurance',
+        bio: 'Karim builds rides like playlists: settle in, climb, let go. He will teach you to pace yourself before he asks you to sprint.',
+        specialties: ['Indoor Cycling', 'Endurance', 'Cardio'],
+        qualifications: ['ACE-CPT', 'Spinning Certified'],
+        experienceYears: 7,
+        photoUrl: '/images/trainers/karim.png',
+        sortOrder: 2,
+      },
+      {
+        slug: 'omar',
+        displayName: 'Omar Adel',
+        focus: 'Strength training',
+        bio: 'Patient with beginners, picky about form. Omar starts with how you move, then adds weight one honest step at a time.',
+        specialties: ['Strength & Conditioning', 'Barbell', 'Hypertrophy'],
+        qualifications: ['CSCS', 'Olympic Lifting L1'],
+        experienceYears: 8,
+        photoUrl: '/images/trainers/omar.png',
+        sortOrder: 3,
+      },
+      {
+        slug: 'nour',
+        displayName: 'Nour Hassan',
+        focus: 'Yoga & mobility',
+        bio: 'The calm one. Nour helps stiff desk backs and tired lifters find range they forgot they had, without the pressure to be bendy.',
+        specialties: ['Yoga', 'Mobility', 'Recovery'],
+        qualifications: ['RYT-500', 'FRC Mobility Specialist'],
+        experienceYears: 5,
+        photoUrl: '/images/trainers/nour.png',
+        sortOrder: 4,
+      },
+      {
+        slug: 'youssef',
+        displayName: 'Youssef Samir',
+        focus: 'Functional & personal training',
+        bio: 'Few words, clear plans. Youssef trains you to carry, push and climb, then checks in to see that you actually did it.',
+        specialties: ['Functional Training', 'Personal Training', 'Athletic Performance'],
+        qualifications: ['NSCA-CPT', 'Functional Movement Screen'],
+        experienceYears: 7,
+        photoUrl: '/images/trainers/youssef.png',
+        sortOrder: 5,
+      },
+    ]
+
+    for (const coach of canonicalCoaches) {
+      const existing = await prisma.trainerProfile.findUnique({ where: { slug: coach.slug } })
+      if (!existing) {
+        const created = await prisma.trainerProfile.create({
+          data: {
+            slug: coach.slug,
+            displayName: coach.displayName,
+            focus: coach.focus,
+            bio: coach.bio,
+            specialties: coach.specialties,
+            qualifications: coach.qualifications,
+            experienceYears: coach.experienceYears,
+            photoUrl: coach.photoUrl,
+            primaryBranchId: flagshipBranch.id,
+            assignedBranchIds: [flagshipBranch.id],
+            status: 'ACTIVE',
+            isBookable: true,
+            isPublic: true,
+            sortOrder: coach.sortOrder,
+          },
+        })
+        // Default weekly availability Sun-Thu (0..4) 09:00-17:00
+        await prisma.trainerAvailability.createMany({
+          data: [0, 1, 2, 3, 4].map((dow) => ({
+            trainerId: created.id,
+            branchId: flagshipBranch.id,
+            dayOfWeek: dow,
+            startTime: '09:00',
+            endTime: '17:00',
+            isActive: true,
+          })),
+        })
+      }
+    }
+  }
+
+  const draftPtPlans = [
+    {
+      code: 'pt-single',
+      name: 'Single PT Session (Draft)',
+      description: 'Configurable 1-session personal training template. Pricing pending commercial approval.',
+      sessionsIncluded: 1,
+      validityDays: 30,
+      sortOrder: 1,
+    },
+    {
+      code: 'pt-pack-5',
+      name: '5-Session PT Pack (Draft)',
+      description: 'Configurable 5-session personal training template. Pricing pending commercial approval.',
+      sessionsIncluded: 5,
+      validityDays: 60,
+      sortOrder: 2,
+    },
+    {
+      code: 'pt-pack-10',
+      name: '10-Session PT Pack (Draft)',
+      description: 'Configurable 10-session personal training template. Pricing pending commercial approval.',
+      sessionsIncluded: 10,
+      validityDays: 90,
+      sortOrder: 3,
+    },
+    {
+      code: 'pt-pack-20',
+      name: '20-Session PT Pack (Draft)',
+      description: 'Configurable 20-session personal training template. Pricing pending commercial approval.',
+      sessionsIncluded: 20,
+      validityDays: 180,
+      sortOrder: 4,
+    },
+  ]
+
+  for (const plan of draftPtPlans) {
+    await prisma.ptPlan.upsert({
+      where: { code: plan.code },
+      create: {
+        code: plan.code,
+        name: plan.name,
+        description: plan.description,
+        sessionsIncluded: plan.sessionsIncluded,
+        validityDays: plan.validityDays,
+        priceEgp: null,
+        catalogStatus: 'DRAFT',
+        isActive: false,
+        isPublic: false,
+        isDemo: true,
+        sortOrder: plan.sortOrder,
+      },
+      update: {},
+    })
+  }
+
   return {
     branches: await prisma.branch.count(),
     marketingLocations: await prisma.marketingLocation.count(),
@@ -383,6 +535,8 @@ export async function runSeed(prisma: PrismaClient) {
     rolePermissions: await prisma.rolePermission.count(),
     siteSettings: await prisma.siteSetting.count(),
     accessPoints: await prisma.accessPoint.count(),
+    trainers: await prisma.trainerProfile.count(),
+    ptPlans: await prisma.ptPlan.count(),
     ...catalogCounts,
   }
 }
