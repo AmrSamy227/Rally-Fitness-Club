@@ -243,6 +243,8 @@ model Branch {
   trainerAssignments  TrainerAssignment[]
   ptPackages          MemberPtPackage[]
   ptSessions          PtSession[]
+  interestedLeads     Lead[]
+  crmActivities       CrmActivity[]
 
   @@index([isActive], map: "idx_branches_is_active")
   @@map("branches")
@@ -398,6 +400,8 @@ model MemberProfile {
   trainerAssignments  TrainerAssignment[]
   ptPackages          MemberPtPackage[]
   ptSessions          PtSession[]
+  convertedFromLeads  Lead[]               @relation("LeadConvertedMember")
+  crmActivities       CrmActivity[]
 
   @@index([homeBranchId], map: "idx_member_profiles_home_branch_id")
   @@index([identityStatus], map: "idx_member_profiles_identity_status")
@@ -429,6 +433,9 @@ model StaffProfile {
   trainerProfile      TrainerProfile?
   assignedTrainers    TrainerAssignment[]       @relation("TrainerAssignmentActor")
   ptLedgerActions     PtSessionLedger[]         @relation("PtLedgerActor")
+  assignedLeads       Lead[]                    @relation("LeadAssignee")
+  convertedLeads      Lead[]                    @relation("LeadConverter")
+  crmActivities       CrmActivity[]             @relation("CrmActivityActor")
 
   @@index([defaultBranchId], map: "idx_staff_profiles_default_branch_id")
   @@index([status], map: "idx_staff_profiles_status")
@@ -1198,4 +1205,121 @@ model PtSessionLedger {
 
   @@index([ptPackageId, createdAt], map: "idx_pt_ledger_package_created")
   @@map("pt_session_ledger")
+}
+
+// ============================================================
+// Phase 07 — Admin Operations Center & Internal CRM
+// ============================================================
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  FOLLOW_UP
+  CONVERTED
+  LOST
+
+  @@map("lead_status")
+}
+
+enum LeadPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+
+  @@map("lead_priority")
+}
+
+enum LeadSource {
+  WEBSITE
+  WALK_IN
+  PHONE
+  SOCIAL_MEDIA
+  REFERRAL
+  CAMPAIGN
+  OTHER
+
+  @@map("lead_source")
+}
+
+enum CrmActivityType {
+  CALL
+  EMAIL
+  WHATSAPP
+  MEETING
+  NOTE
+  FOLLOW_UP
+  STATUS_CHANGE
+  ASSIGNMENT_CHANGE
+  CONVERSION
+
+  @@map("crm_activity_type")
+}
+
+enum NoteVisibility {
+  ALL_STAFF
+  CRM_ADMIN
+  ADMIN_FINANCE
+
+  @@map("note_visibility")
+}
+
+model Lead {
+  id                 String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName           String       @map("full_name")
+  emailNormalized    String?      @map("email_normalized")
+  phoneNormalized    String?      @map("phone_normalized")
+  source             LeadSource   @default(WEBSITE)
+  interestedBranchId String?      @map("interested_branch_id") @db.Uuid
+  interestedService  String?      @map("interested_service")
+  assignedStaffId    String?      @map("assigned_staff_id") @db.Uuid
+  status             LeadStatus   @default(NEW)
+  priority           LeadPriority @default(NORMAL)
+  notes              String?
+  lostReason         String?      @map("lost_reason")
+  nextFollowUpAt     DateTime?    @map("next_follow_up_at") @db.Timestamptz(6)
+  convertedMemberId  String?      @map("converted_member_id") @db.Uuid
+  convertedByStaffId String?      @map("converted_by_staff_id") @db.Uuid
+  convertedAt        DateTime?    @map("converted_at") @db.Timestamptz(6)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  interestedBranch Branch?        @relation(fields: [interestedBranchId], references: [id], onDelete: SetNull)
+  assignedStaff    StaffProfile?  @relation("LeadAssignee", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  convertedMember  MemberProfile? @relation("LeadConvertedMember", fields: [convertedMemberId], references: [id], onDelete: SetNull)
+  convertedByStaff StaffProfile?  @relation("LeadConverter", fields: [convertedByStaffId], references: [id], onDelete: SetNull)
+  activities       CrmActivity[]
+
+  @@index([status, nextFollowUpAt], map: "idx_leads_status_followup")
+  @@index([assignedStaffId, status], map: "idx_leads_assigned_status")
+  @@index([interestedBranchId], map: "idx_leads_branch")
+  @@index([emailNormalized], map: "idx_leads_email")
+  @@index([phoneNormalized], map: "idx_leads_phone")
+  @@map("leads")
+}
+
+model CrmActivity {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  leadId              String?         @map("lead_id") @db.Uuid
+  memberId            String?         @map("member_id") @db.Uuid
+  branchId            String?         @map("branch_id") @db.Uuid
+  actorStaffId        String?         @map("actor_staff_id") @db.Uuid
+  activityType        CrmActivityType @map("activity_type")
+  visibility          NoteVisibility  @default(ALL_STAFF)
+  description         String
+  outcome             String?
+  followUpAt          DateTime?       @map("follow_up_at") @db.Timestamptz(6)
+  followUpCompletedAt DateTime?       @map("follow_up_completed_at") @db.Timestamptz(6)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lead       Lead?          @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  member     MemberProfile? @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  branch     Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  actorStaff StaffProfile?  @relation("CrmActivityActor", fields: [actorStaffId], references: [id], onDelete: Restrict)
+
+  @@index([leadId, createdAt(sort: Desc)], map: "idx_crm_activities_lead_time")
+  @@index([memberId, createdAt(sort: Desc)], map: "idx_crm_activities_member_time")
+  @@index([followUpAt, followUpCompletedAt], map: "idx_crm_activities_followup")
+  @@map("crm_activities")
 }
