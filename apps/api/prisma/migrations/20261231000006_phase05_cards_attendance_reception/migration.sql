@@ -90,11 +90,11 @@ CREATE TABLE "access_logs" (
 
   CONSTRAINT "access_logs_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "access_logs_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT "access_logs_access_point_id_fkey" FOREIGN KEY ("access_point_id") REFERENCES "access_points"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT "access_logs_credential_id_fkey" FOREIGN KEY ("credential_id") REFERENCES "access_credentials"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT "access_logs_member_id_fkey" FOREIGN KEY ("member_id") REFERENCES "member_profiles"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT "access_logs_reception_staff_id_fkey" FOREIGN KEY ("reception_staff_id") REFERENCES "staff_profiles"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT "access_logs_attendance_id_fkey" FOREIGN KEY ("attendance_id") REFERENCES "attendance_records"("id") ON DELETE SET NULL ON UPDATE CASCADE
+  CONSTRAINT "access_logs_access_point_id_fkey" FOREIGN KEY ("access_point_id") REFERENCES "access_points"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT "access_logs_credential_id_fkey" FOREIGN KEY ("credential_id") REFERENCES "access_credentials"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT "access_logs_member_id_fkey" FOREIGN KEY ("member_id") REFERENCES "member_profiles"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT "access_logs_reception_staff_id_fkey" FOREIGN KEY ("reception_staff_id") REFERENCES "staff_profiles"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT "access_logs_attendance_id_fkey" FOREIGN KEY ("attendance_id") REFERENCES "attendance_records"("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 CREATE INDEX "idx_access_logs_branch_time" ON "access_logs"("branch_id", "created_at" DESC);
 CREATE INDEX "idx_access_logs_member_time" ON "access_logs"("member_id", "created_at" DESC);

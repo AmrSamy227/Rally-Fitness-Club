@@ -925,11 +925,11 @@ model AccessLog {
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   branch         Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  accessPoint    AccessPoint?      @relation(fields: [accessPointId], references: [id], onDelete: SetNull)
-  credential     AccessCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
-  member         MemberProfile?    @relation(fields: [memberId], references: [id], onDelete: SetNull)
-  receptionStaff StaffProfile?     @relation("ReceptionAccessLogStaff", fields: [receptionStaffId], references: [id], onDelete: SetNull)
-  attendance     AttendanceRecord? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  accessPoint    AccessPoint?      @relation(fields: [accessPointId], references: [id], onDelete: Restrict)
+  credential     AccessCredential? @relation(fields: [credentialId], references: [id], onDelete: Restrict)
+  member         MemberProfile?    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  receptionStaff StaffProfile?     @relation("ReceptionAccessLogStaff", fields: [receptionStaffId], references: [id], onDelete: Restrict)
+  attendance     AttendanceRecord? @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
 
   @@index([branchId, createdAt(sort: Desc)], map: "idx_access_logs_branch_time")
   @@index([memberId, createdAt(sort: Desc)], map: "idx_access_logs_member_time")
