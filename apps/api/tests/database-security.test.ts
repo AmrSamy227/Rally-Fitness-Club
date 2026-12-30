@@ -9,7 +9,11 @@ const ownerUrl = process.env.DIRECT_URL
 const describeDb = runtimeUrl && ownerUrl ? describe : describe.skip
 
 const ALL_APP_TABLES = [
+  'access_credentials',
+  'access_logs',
+  'access_points',
   'addon_catalog',
+  'attendance_records',
   'audit_logs',
   'benefits',
   'branches',
@@ -39,9 +43,20 @@ const ALL_APP_TABLES = [
 ]
 
 const EXPECTED_POLICIES = [
+  { tablename: 'access_credentials', policyname: 'rally_api_access_credentials_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'access_credentials', policyname: 'rally_api_access_credentials_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'access_credentials', policyname: 'rally_api_access_credentials_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'access_logs', policyname: 'rally_api_access_logs_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'access_logs', policyname: 'rally_api_access_logs_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'access_points', policyname: 'rally_api_access_points_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'access_points', policyname: 'rally_api_access_points_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'access_points', policyname: 'rally_api_access_points_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'addon_catalog', policyname: 'rally_api_addon_catalog_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'addon_catalog', policyname: 'rally_api_addon_catalog_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'addon_catalog', policyname: 'rally_api_addon_catalog_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'attendance_records', policyname: 'rally_api_attendance_records_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'attendance_records', policyname: 'rally_api_attendance_records_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'attendance_records', policyname: 'rally_api_attendance_records_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'audit_logs', policyname: 'rally_api_audit_logs_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'audit_logs', policyname: 'rally_api_audit_logs_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'benefits', policyname: 'rally_api_benefits_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
@@ -101,7 +116,7 @@ const EXPECTED_POLICIES = [
   { tablename: 'webhook_events', policyname: 'rally_api_webhook_events_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
 ]
 
-describeDb('Database foundation, seed idempotency, least-privilege role & RLS (27 tables / 60 policies)', () => {
+describeDb('Database foundation, seed idempotency, least-privilege role & RLS (31 tables / 71 policies)', () => {
   const ownerPrisma = new PrismaClient({ datasources: { db: { url: ownerUrl } } })
   const runtimePrisma = new PrismaClient({ datasources: { db: { url: runtimeUrl } } })
   const ownerPool = new pg.Pool({ connectionString: ownerUrl })
@@ -134,6 +149,7 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS (2
     expect(second.permissions).toBe(34)
     expect(second.rolePermissions).toBe(148)
     expect(second.siteSettings).toBe(10)
+    expect(second.accessPoints).toBe(2)
     expect(second.benefits).toBe(19)
     expect(second.planEntitlements).toBe(57)
     expect(second.addons).toBe(4)
