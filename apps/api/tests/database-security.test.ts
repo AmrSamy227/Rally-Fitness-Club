@@ -17,7 +17,9 @@ const ALL_APP_TABLES = [
   'audit_logs',
   'benefits',
   'branches',
+  'crm_activities',
   'idempotency_keys',
+  'leads',
   'marketing_locations',
   'member_addons',
   'member_profiles',
@@ -71,7 +73,14 @@ const EXPECTED_POLICIES = [
   { tablename: 'benefits', policyname: 'rally_api_benefits_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'benefits', policyname: 'rally_api_benefits_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'branches', policyname: 'rally_api_branches_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'branches', policyname: 'rally_api_branches_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'crm_activities', policyname: 'rally_api_crm_activities_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'crm_activities', policyname: 'rally_api_crm_activities_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'crm_activities', policyname: 'rally_api_crm_activities_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'idempotency_keys', policyname: 'rally_api_idempotency_keys_all', cmd: 'ALL', roles: ['rally_api_role'] },
+  { tablename: 'leads', policyname: 'rally_api_leads_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'leads', policyname: 'rally_api_leads_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'leads', policyname: 'rally_api_leads_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'marketing_locations', policyname: 'rally_api_marketing_locations_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'member_addons', policyname: 'rally_api_member_addons_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'member_addons', policyname: 'rally_api_member_addons_select', cmd: 'SELECT', roles: ['rally_api_role'] },
@@ -113,6 +122,7 @@ const EXPECTED_POLICIES = [
   { tablename: 'role_permissions', policyname: 'rally_api_role_permissions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'roles', policyname: 'rally_api_roles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'site_settings', policyname: 'rally_api_site_settings_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'site_settings', policyname: 'rally_api_site_settings_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'staff_permission_overrides', policyname: 'rally_api_staff_permission_overrides_all', cmd: 'ALL', roles: ['rally_api_role'] },
   { tablename: 'staff_profiles', policyname: 'rally_api_staff_profiles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'staff_profiles', policyname: 'rally_api_staff_profiles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
@@ -143,7 +153,7 @@ const EXPECTED_POLICIES = [
   { tablename: 'webhook_events', policyname: 'rally_api_webhook_events_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
 ]
 
-describeDb('Database foundation, seed idempotency, least-privilege role & RLS (39 tables / 92 policies)', () => {
+describeDb('Database foundation, seed idempotency, least-privilege role & RLS (41 tables / 100 policies)', () => {
   const ownerPrisma = new PrismaClient({ datasources: { db: { url: ownerUrl } } })
   const runtimePrisma = new PrismaClient({ datasources: { db: { url: runtimeUrl } } })
   const ownerPool = new pg.Pool({ connectionString: ownerUrl })
