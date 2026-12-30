@@ -16,6 +16,7 @@ import { createHttpLogger } from './middleware/httpLogger'
 import { notFoundHandler } from './middleware/notFound'
 import { requestIdMiddleware } from './middleware/requestId'
 import { createBranchesRouter } from './modules/branches/branches.router'
+import { createCardsAdminRouter, createCardsRouter } from './modules/cards/cards.router'
 import {
   createCatalogAdminRouter,
   createPublicAddonsRouter,
@@ -33,6 +34,11 @@ import {
   createSubscriptionsAdminRouter,
   createSubscriptionsRouter,
 } from './modules/memberships/memberships.router'
+import {
+  createAttendanceAdminRouter,
+  createAttendanceSelfRouter,
+  createReceptionRouter,
+} from './modules/reception/reception.router'
 import {
   createPaymentsAdminRouter,
   createPaymentsRouter,
@@ -141,6 +147,9 @@ export function createApp(options: CreateAppOptions): Express {
   apiV1.use('/auth', createAuthRouter(prisma, requireAuth))
   apiV1.use('/identity', createIdentityPublicRouter(prisma))
   apiV1.use('/members', createMembersSelfRouter(prisma, requireAuth))
+  apiV1.use('/cards', createCardsRouter(prisma, requireAuth))
+  apiV1.use('/reception', createReceptionRouter(prisma, requireAuth))
+  apiV1.use('/attendance', createAttendanceSelfRouter(prisma, requireAuth))
   apiV1.use(
     '/subscriptions',
     createSubscriptionsRouter(prisma, requireAuth, {
@@ -156,6 +165,8 @@ export function createApp(options: CreateAppOptions): Express {
   apiV1.use('/admin', createCatalogAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createSubscriptionsAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createPaymentsAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createCardsAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createAttendanceAdminRouter(prisma, requireAuth))
 
   if (options.mountTestRoutes) {
     options.mountTestRoutes(apiV1, { requireAuth })
