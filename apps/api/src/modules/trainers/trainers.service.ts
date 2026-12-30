@@ -383,10 +383,31 @@ export async function updateTrainerProfile(
   const existing = await prisma.trainerProfile.findUnique({ where: { id: trainerId } })
   if (!existing) throw new AppError(404, 'NOT_FOUND', 'Trainer profile not found.')
 
+  if (input.staffId !== undefined && input.staffId !== null) {
+    const staff = await prisma.staffProfile.findUnique({
+      where: { id: input.staffId },
+      select: { id: true, status: true },
+    })
+    if (!staff) {
+      throw new AppError(404, 'NOT_FOUND', 'Target staff profile not found.')
+    }
+    if (staff.status === 'OFFBOARDED') {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Cannot link an offboarded staff account to a trainer profile.')
+    }
+    const alreadyLinked = await prisma.trainerProfile.findFirst({
+      where: { staffId: input.staffId, id: { not: trainerId } },
+      select: { id: true },
+    })
+    if (alreadyLinked) {
+      throw new AppError(409, 'CONFLICT', 'Staff profile is already linked to another trainer profile.')
+    }
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.trainerProfile.update({
       where: { id: trainerId },
       data: {
+        ...(input.staffId !== undefined ? { staffId: input.staffId } : {}),
         ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
         ...(input.focus !== undefined ? { focus: input.focus } : {}),
         ...(input.bio !== undefined ? { bio: input.bio } : {}),

@@ -583,6 +583,19 @@ export async function createPtBooking(
   const scheduledEnd = new Date(scheduledStart.getTime() + params.input.durationMinutes * 60_000)
 
   const created = await prisma.$transaction(async (tx) => {
+    // Consistent lock order: 1) member_profiles -> 2) trainer_profiles -> 3) member_pt_packages
+    const lockedMembers = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+      SELECT id, status::text
+      FROM public.member_profiles
+      WHERE id = ${params.memberId}::uuid
+      FOR UPDATE
+    `
+    const member = lockedMembers[0]
+    if (!member) throw new AppError(404, 'NOT_FOUND', 'Member profile not found.')
+    if (member.status !== 'ACTIVE') {
+      throw new AppError(403, 'FORBIDDEN', 'Only active members can book PT sessions.')
+    }
+
     // Lock trainer row to serialize concurrent bookings for the same trainer
     const lockedTrainers = await tx.$queryRaw<
       Array<{
@@ -884,6 +897,9 @@ export async function reschedulePtBooking(
   const newEnd = new Date(newStart.getTime() + params.input.durationMinutes * 60_000)
 
   const updated = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM public.member_profiles WHERE id = ${params.memberId}::uuid FOR UPDATE
+    `
     const existing = await tx.ptSession.findUnique({ where: { id: params.bookingId } })
     if (!existing || existing.memberId !== params.memberId) {
       throw new AppError(404, 'NOT_FOUND', 'PT booking not found.')
@@ -891,6 +907,10 @@ export async function reschedulePtBooking(
     if (existing.status !== 'CONFIRMED' && existing.status !== 'PENDING') {
       throw new AppError(409, 'CONFLICT', `Cannot reschedule session in status ${existing.status}.`)
     }
+
+    await tx.$queryRaw`
+      SELECT id FROM public.trainer_profiles WHERE id = ${existing.trainerId}::uuid FOR UPDATE
+    `
 
     await assertTrainerWindowValid(tx, {
       trainerId: existing.trainerId,
@@ -911,6 +931,20 @@ export async function reschedulePtBooking(
     })
     if (trainerConflict) {
       throw new AppError(409, 'CONFLICT', 'Trainer already has a session in the new time slot.')
+    }
+
+    const memberConflict = await tx.ptSession.findFirst({
+      where: {
+        id: { not: existing.id },
+        memberId: params.memberId,
+        status: { in: ['PENDING', 'CONFIRMED'] },
+        scheduledStart: { lt: newEnd },
+        scheduledEnd: { gt: newStart },
+      },
+      select: { id: true },
+    })
+    if (memberConflict) {
+      throw new AppError(409, 'CONFLICT', 'Member already has another PT session in the new time slot.')
     }
 
     return tx.ptSession.update({
