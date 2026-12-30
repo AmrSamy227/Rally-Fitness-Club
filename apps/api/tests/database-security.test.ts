@@ -21,6 +21,7 @@ const ALL_APP_TABLES = [
   'marketing_locations',
   'member_addons',
   'member_profiles',
+  'member_pt_packages',
   'membership_plan_terms',
   'membership_plans',
   'payment_attempts',
@@ -28,6 +29,9 @@ const ALL_APP_TABLES = [
   'permissions',
   'plan_entitlements',
   'promotions',
+  'pt_plans',
+  'pt_session_ledger',
+  'pt_sessions',
   'refunds',
   'role_permissions',
   'roles',
@@ -37,6 +41,10 @@ const ALL_APP_TABLES = [
   'staff_roles',
   'subscription_history',
   'subscriptions',
+  'trainer_assignments',
+  'trainer_availability',
+  'trainer_availability_exceptions',
+  'trainer_profiles',
   'visit_balances',
   'visit_ledger',
   'webhook_events',
@@ -71,6 +79,9 @@ const EXPECTED_POLICIES = [
   { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'member_pt_packages', policyname: 'rally_api_member_pt_packages_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'member_pt_packages', policyname: 'rally_api_member_pt_packages_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'member_pt_packages', policyname: 'rally_api_member_pt_packages_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'membership_plan_terms', policyname: 'rally_api_membership_plan_terms_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'membership_plan_terms', policyname: 'rally_api_membership_plan_terms_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'membership_plan_terms', policyname: 'rally_api_membership_plan_terms_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
@@ -88,6 +99,14 @@ const EXPECTED_POLICIES = [
   { tablename: 'promotions', policyname: 'rally_api_promotions_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'promotions', policyname: 'rally_api_promotions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'promotions', policyname: 'rally_api_promotions_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'pt_plans', policyname: 'rally_api_pt_plans_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'pt_plans', policyname: 'rally_api_pt_plans_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'pt_plans', policyname: 'rally_api_pt_plans_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'pt_session_ledger', policyname: 'rally_api_pt_session_ledger_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'pt_session_ledger', policyname: 'rally_api_pt_session_ledger_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'pt_sessions', policyname: 'rally_api_pt_sessions_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'pt_sessions', policyname: 'rally_api_pt_sessions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'pt_sessions', policyname: 'rally_api_pt_sessions_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'refunds', policyname: 'rally_api_refunds_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'refunds', policyname: 'rally_api_refunds_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'refunds', policyname: 'rally_api_refunds_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
@@ -106,6 +125,14 @@ const EXPECTED_POLICIES = [
   { tablename: 'subscriptions', policyname: 'rally_api_subscriptions_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'subscriptions', policyname: 'rally_api_subscriptions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'subscriptions', policyname: 'rally_api_subscriptions_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'trainer_assignments', policyname: 'rally_api_trainer_assignments_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'trainer_assignments', policyname: 'rally_api_trainer_assignments_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'trainer_assignments', policyname: 'rally_api_trainer_assignments_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'trainer_availability', policyname: 'rally_api_trainer_availability_all', cmd: 'ALL', roles: ['rally_api_role'] },
+  { tablename: 'trainer_availability_exceptions', policyname: 'rally_api_trainer_exceptions_all', cmd: 'ALL', roles: ['rally_api_role'] },
+  { tablename: 'trainer_profiles', policyname: 'rally_api_trainer_profiles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'trainer_profiles', policyname: 'rally_api_trainer_profiles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'trainer_profiles', policyname: 'rally_api_trainer_profiles_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'visit_balances', policyname: 'rally_api_visit_balances_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
   { tablename: 'visit_balances', policyname: 'rally_api_visit_balances_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'visit_balances', policyname: 'rally_api_visit_balances_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
@@ -116,7 +143,7 @@ const EXPECTED_POLICIES = [
   { tablename: 'webhook_events', policyname: 'rally_api_webhook_events_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
 ]
 
-describeDb('Database foundation, seed idempotency, least-privilege role & RLS (31 tables / 71 policies)', () => {
+describeDb('Database foundation, seed idempotency, least-privilege role & RLS (39 tables / 92 policies)', () => {
   const ownerPrisma = new PrismaClient({ datasources: { db: { url: ownerUrl } } })
   const runtimePrisma = new PrismaClient({ datasources: { db: { url: runtimeUrl } } })
   const ownerPool = new pg.Pool({ connectionString: ownerUrl })
@@ -150,6 +177,8 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS (3
     expect(second.rolePermissions).toBe(148)
     expect(second.siteSettings).toBe(10)
     expect(second.accessPoints).toBe(2)
+    expect(second.trainers).toBe(5)
+    expect(second.ptPlans).toBe(4)
     expect(second.benefits).toBe(19)
     expect(second.planEntitlements).toBe(57)
     expect(second.addons).toBe(4)
