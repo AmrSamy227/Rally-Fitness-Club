@@ -54,8 +54,14 @@ New tests added in commit `540b11c`:
 - `GET /api/v1/payments/:id/status` (after payment) → **`SUCCEEDED`**, `isSimulated = true`
 - Direct PostgreSQL read: `subscriptions.status = 'ACTIVE'`
 
-### Honestly Noted Limitation
-- **Interactive Chrome click-through was NOT executed** during this turn because Chrome remote debugging (`DevToolsActivePort`) was not active on this machine. All SSR HTML routes, middleware redirects, CORS headers, API calls, and state transitions were verified live against the running production Next.js + Express + PG 19 stack via HTTP.
+### Interactive Chrome E2E Verification (Passed)
+- **Bug Caught & Fixed by Real Browser Preflight**: The first interactive Chrome run caught a CORS preflight failure on `POST /api/v1/payments/:id/mock-complete` (`Request header field x-checkout-token is not allowed by Access-Control-Allow-Headers in preflight response`). Fixed in `apps/api/src/app.ts` by adding `'X-Checkout-Token'` to `cors({ allowedHeaders })`, rebuilt, and restarted `:4000`.
+- **Clean Chrome Re-Test Results (`http://localhost:3000` + `http://localhost:4000` + PG 19)**:
+  - `/memberships`: `LIVE CATALOG · DEMO PRICES` badge visible; `PACE`, `STRIDE`, `SPRINT` plans visible (no draft products); billing term switching (`1 month`, `3 months`, `12 months`) updates all prices; all 19 benefits and 4 add-ons visible.
+  - `/memberships/checkout?plan=stride&term=3m`: Branch `RALLY Flagship — New Cairo (Demo)` and `DEMO SANDBOX` badge visible; promo `STUDENT20` applied (`Applied! Discount EGP 750.00. Estimated total: EGP 3000.00`); guest checkout created `PAY-20261230-C4B04018` (`Pending`), provisional member `RLY-2026-91378`.
+  - `Simulate Success`: Confirmed `"Demo sandbox payment confirmed (SUCCEEDED). Your subscription is now active."` and `Succeeded` status badge (`0` application console errors, `0` failed network requests across `44/44` requests; 1 unrelated local Chrome-extension CSP `eval` error).
+  - `/offers`: `DEMO OFFERS` badge and 10 demo offers rendered.
+  - `/portal` (unauthenticated): SSR middleware redirected to `/auth/login?next=%2Fportal`.
 
 ---
 
@@ -78,12 +84,12 @@ Static audit of `apps/api/prisma/migrations/20261230000005_phase04_membership_an
 | --- | --- | --- |
 | Payment E2E tests passed | **PASSED (Local)** | `payments-integrity.test.ts` 6/6 + live HTTP E2E |
 | Subscription lifecycle E2E passed | **PASSED (Local)** | `membership-engine.test.ts` 5/5 (renew, upgrade, downgrade, suspend/reactivate, cancel, expire, race) |
-| Frontend ↔ Backend checkout integration passed | **PASSED (HTTP/SSR/API)** | Live `:3000` + `:4000` + PG 19 verified; visual Chrome click-through pending Chrome DevTools |
+| Frontend ↔ Backend checkout integration passed | **PASSED (Chrome + HTTP/SSR/API)** | Live Chrome E2E on `:3000` + `:4000` + PG 19 passed (`0` app console errors, `0` failed requests) after fixing `X-Checkout-Token` CORS header |
 | Member portal displays real subscription data | **PASSED (API + Build)** | Authenticated E2E asserts `/subscriptions/me` & `/payments/me`; `PortalClient.tsx` wired w/ guest claim |
 | Migration 5 validated against PG 17 | **SQL Audit PASSED · Remote Run PENDING** | Clean static PG 17.12 compatibility audit; remote `prisma migrate deploy` awaits explicit approval |
 | Security and regression tests passed | **PASSED (Local)** | `database-security.test.ts` 6/6 (27 tables / 60 policies), `auth-rbac` 7/7, `api` 8/8, `idempotency` 5/5 |
 | Deployment readiness documented | **PASSED** | Runbook below |
-| Affected Supabase secrets rotated | **PENDING USER ACTION** | `SUPABASE_SECRET_KEY` / legacy `service_role` rotation recommended in Supabase Dashboard |
+| Affected Supabase secrets rotated | **PARTIAL — SECRET KEY ROTATED, LEGACY KEY STILL ACTIVE** | `SUPABASE_SECRET_KEY` verified working against `pgigibkumyxqkcjaanum`; legacy `SUPABASE_SERVICE_ROLE_KEY` in `apps/api/.env` is still active and must be revoked/disabled separately in Supabase Dashboard if desired |
 
 ---
 
