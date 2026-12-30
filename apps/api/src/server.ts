@@ -4,14 +4,15 @@ import { createApp } from './app'
 import { loadEnv } from './config/env'
 import { createLogger } from './config/logger'
 import { disconnectPrisma, getPrisma } from './integrations/prisma'
-import { getSupabaseConfigSummary } from './integrations/supabase'
+import { getSupabaseAdminClient, getSupabaseConfigSummary } from './integrations/supabase'
 
 export function startServer(): Server {
   const env = loadEnv()
   const logger = createLogger(env.LOG_LEVEL)
   const prisma = getPrisma(env.DATABASE_URL)
+  const supabaseAdmin = getSupabaseAdminClient(env)
 
-  const app = createApp({ env, prisma, logger })
+  const app = createApp({ env, prisma, logger, supabaseAdmin })
 
   const server = app.listen(env.PORT, () => {
     logger.info(

@@ -46,13 +46,12 @@ flowchart LR
 
 ---
 
-## Phase 03 — Authentication, Guest Checkout Identity & Multi-Role RBAC (Corrections A & B)
-- **Scope**: Supabase Auth integration (email/password, verification, Google OAuth, reset, invite links), `member_profiles` (`PROVISIONAL | VERIFIED`), `staff_profiles`, M2M **`staff_roles`**, `staff_permission_overrides` (`DENY` always wins), `requireAuth` + `requirePermission` + scope middleware, `/auth/*` pages.
-- **DB Changes**: `member_profiles`, `staff_profiles`, `staff_roles`, `staff_permission_overrides`.
-- **APIs**: `/auth/me`, `/auth/onboarding/complete`, `/auth/claim-provisional`, `/members/me`, `/admin/staff` (`roleIds[]`), `/admin/roles`.
-- **Security Concerns**: Never read `user_metadata` for authz; check `staff_profiles.status` live on every request; require `email_verified` before linking provisional profiles.
-- **Tests**: Multi-role union test, `DENY`-wins override test, offboarded staff JWT rejection, unauthenticated email match anti-takeover test.
-- **DoD**: All 10 roles resolve accurately from DB; every auth gate tested.
+## Phase 03 — Authentication, Guest Checkout Identity & Multi-Role RBAC (Corrections A & B) *(Deployed, Verified & Committed ✅)*
+- **Completed & Verified (Local PG 19 + Remote Supabase PG 17.12 `pgigibkumyxqkcjaanum`)**: Supabase Auth SSR helpers + `src/middleware.ts` (`getUser()` protecting `/portal`, `/admin`, `/reception`, `/trainer`), `/auth/{login,register,forgot-password,set-password,callback}` (open-redirect-safe PKCE exchange), minimal `/portal` identity shell calling live `GET /api/v1/auth/me`, `jose` ES256 JWKS JWT verification ignoring `user_metadata` (plus authoritative `supabaseAdmin.auth.admin.getUserById()` `email_confirmed_at` fallback for real GoTrue access tokens), `member_profiles` (`PROVISIONAL | VERIFIED`), `staff_profiles`, M2M `staff_roles`, `staff_permission_overrides` (`DENY` always wins), Correction A `POST /api/v1/identity/provisional` (`409 SIGN_IN_REQUIRED` zero-leak), `POST /api/v1/auth/{onboarding/complete,claim-provisional}`, `GET/PATCH /api/v1/members/me`, `/api/v1/admin/{roles,staff}` anti-escalation + best-effort global `signOut` on offboarding, and hardened `validate.ts` (`ParseableSchema` / `isZodErrorLike`).
+- **Verified**: **4/4 migrations** on local PG 19 and remote Supabase PG 17.12 (`12` tables, `19` explicit RLS policies scoped to `rally_api_role`, `0` grants to `PUBLIC`/`anon`/`authenticated`, `11/11` forbidden `rally_api_user` statements denied `42501`, `4/4` PostgREST `anon` `HTTP 401`), **26/26 local Vitest tests**, **live remote ES256 JWKS + Guest → Member Claim + `409` anti-takeover + `user_metadata` spoof `403` + recovery link generation** (synthetic fixtures cleaned up; `member_profiles=0`), plus `api build`, `typecheck`, `lint`, `build:web` (21/21 routes + middleware), and legacy Vite build.
+- **Not Yet Manually Tested**: Interactive Google OAuth browser consent (requires provider keys in Supabase Dashboard), real SMTP inbox delivery/click-through, and full Phase 04+ Member Portal journey.
+- **Execution Log**: [PHASE_03_LOG.md](../implementation/PHASE_03_LOG.md)
+- **Next**: **Phase 04 — Membership Engine & Payment Architecture**.
 
 ---
 

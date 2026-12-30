@@ -15,6 +15,12 @@ export type RoleKey = (typeof ROLE_KEYS)[number]
 export const IDENTITY_STATUSES = ['PROVISIONAL', 'VERIFIED'] as const
 export type IdentityStatus = (typeof IDENTITY_STATUSES)[number]
 
+export const MEMBER_STATUSES = ['ACTIVE', 'SUSPENDED', 'ARCHIVED'] as const
+export type MemberStatus = (typeof MEMBER_STATUSES)[number]
+
+export const STAFF_STATUSES = ['ACTIVE', 'SUSPENDED', 'OFFBOARDED'] as const
+export type StaffStatus = (typeof STAFF_STATUSES)[number]
+
 export const LOCATION_STATUSES = ['OPEN', 'COMING_SOON', 'PROPOSED'] as const
 export type LocationStatus = (typeof LOCATION_STATUSES)[number]
 

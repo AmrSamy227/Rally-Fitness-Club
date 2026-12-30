@@ -17,6 +17,10 @@ const FOUNDATION_TABLES = [
   'audit_logs',
   'idempotency_keys',
   'site_settings',
+  'member_profiles',
+  'staff_profiles',
+  'staff_roles',
+  'staff_permission_overrides',
 ]
 
 const EXPECTED_POLICIES = [
@@ -25,10 +29,20 @@ const EXPECTED_POLICIES = [
   { tablename: 'branches', policyname: 'rally_api_branches_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'idempotency_keys', policyname: 'rally_api_idempotency_keys_all', cmd: 'ALL', roles: ['rally_api_role'] },
   { tablename: 'marketing_locations', policyname: 'rally_api_marketing_locations_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'member_profiles', policyname: 'rally_api_member_profiles_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
   { tablename: 'permissions', policyname: 'rally_api_permissions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'role_permissions', policyname: 'rally_api_role_permissions_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'roles', policyname: 'rally_api_roles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
   { tablename: 'site_settings', policyname: 'rally_api_site_settings_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'staff_permission_overrides', policyname: 'rally_api_staff_permission_overrides_all', cmd: 'ALL', roles: ['rally_api_role'] },
+  { tablename: 'staff_profiles', policyname: 'rally_api_staff_profiles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'staff_profiles', policyname: 'rally_api_staff_profiles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
+  { tablename: 'staff_profiles', policyname: 'rally_api_staff_profiles_update', cmd: 'UPDATE', roles: ['rally_api_role'] },
+  { tablename: 'staff_roles', policyname: 'rally_api_staff_roles_delete', cmd: 'DELETE', roles: ['rally_api_role'] },
+  { tablename: 'staff_roles', policyname: 'rally_api_staff_roles_insert', cmd: 'INSERT', roles: ['rally_api_role'] },
+  { tablename: 'staff_roles', policyname: 'rally_api_staff_roles_select', cmd: 'SELECT', roles: ['rally_api_role'] },
 ]
 
 describeDb('Database foundation, seed idempotency, least-privilege role & RLS', () => {
@@ -142,15 +156,23 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
     ).rejects.toThrow(/permission denied|append-only/)
   })
 
-  it('enforces exact Phase 02 per-table CRUD grants on rally_api_user', async () => {
+  it('enforces exact Phase 02 + Phase 03 per-table CRUD grants on rally_api_user', async () => {
     const who = await runtimePool.query<{ current_user: string }>('SELECT current_user')
     expect(who.rows[0]?.current_user).toBe('rally_api_user')
 
-    // SELECT succeeds on all 8 foundation tables under rally_api_user
+    // SELECT succeeds on all 12 tables under rally_api_user
     for (const table of FOUNDATION_TABLES) {
       const res = await runtimePool.query(`SELECT count(*)::int AS cnt FROM public.${table}`)
       expect(res.rows[0]?.cnt).toBeGreaterThanOrEqual(0)
     }
+
+    // No hard DELETE allowed on member_profiles or staff_profiles
+    await expect(
+      runtimePool.query(`DELETE FROM public.member_profiles`),
+    ).rejects.toThrow(/permission denied/i)
+    await expect(
+      runtimePool.query(`DELETE FROM public.staff_profiles`),
+    ).rejects.toThrow(/permission denied/i)
 
     // Write operations are forbidden on read-only Phase 02 catalog/showcase tables
     await expect(
@@ -238,7 +260,7 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS', 
     ).rejects.toThrow(/permission denied/)
   })
 
-  it('verifies exact 9 RLS policies, default-deny privileges, and 0-row RLS fallback for anon/authenticated', async () => {
+  it('verifies exact 19 RLS policies, default-deny privileges, and 0-row RLS fallback for anon/authenticated', async () => {
     const { rows: rlsRows } = await ownerPool.query<{ tablename: string; rowsecurity: boolean }>(
       `SELECT tablename, rowsecurity
        FROM pg_tables

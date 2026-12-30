@@ -24,6 +24,43 @@ enum IdempotencyStatus {
   @@map("idempotency_status")
 }
 
+enum IdentityStatus {
+  PROVISIONAL
+  VERIFIED
+
+  @@map("identity_status")
+}
+
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+
+  @@map("member_status")
+}
+
+enum StaffStatus {
+  ACTIVE
+  SUSPENDED
+  OFFBOARDED
+
+  @@map("staff_status")
+}
+
+enum TrainingMode {
+  INDEPENDENT
+  WITH_TRAINER
+
+  @@map("training_mode")
+}
+
+enum OverrideEffect {
+  ALLOW
+  DENY
+
+  @@map("override_effect")
+}
+
 model Branch {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code          String   @unique
@@ -41,6 +78,8 @@ model Branch {
 
   marketingLocation MarketingLocation?
   auditLogs         AuditLog[]
+  memberProfiles    MemberProfile[]
+  staffProfiles     StaffProfile[]
 
   @@index([isActive], map: "idx_branches_is_active")
   @@map("branches")
@@ -83,6 +122,7 @@ model Role {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   rolePermissions RolePermission[]
+  staffRoles      StaffRole[]
 
   @@map("roles")
 }
@@ -94,7 +134,8 @@ model Permission {
   description String   @default("")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  rolePermissions RolePermission[]
+  rolePermissions          RolePermission[]
+  staffPermissionOverrides StaffPermissionOverride[]
 
   @@index([domain], map: "idx_permissions_domain")
   @@map("permissions")
@@ -161,4 +202,87 @@ model SiteSetting {
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("site_settings")
+}
+
+model MemberProfile {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberNumber     String         @unique @map("member_number")
+  authUserId       String?        @unique @map("auth_user_id") @db.Uuid
+  identityStatus   IdentityStatus @default(PROVISIONAL) @map("identity_status")
+  emailNormalized  String         @unique @map("email_normalized")
+  emailVerifiedAt  DateTime?      @map("email_verified_at") @db.Timestamptz(6)
+  phoneNormalized  String?        @unique @map("phone_normalized")
+  fullName         String         @map("full_name")
+  avatarUrl        String?        @map("avatar_url")
+  homeBranchId     String?        @map("home_branch_id") @db.Uuid
+  trainingMode     TrainingMode   @default(INDEPENDENT) @map("training_mode")
+  dateOfBirth      DateTime?      @map("date_of_birth") @db.Date
+  emergencyContact String?        @map("emergency_contact")
+  status           MemberStatus   @default(ACTIVE)
+  marketingConsent Boolean        @default(false) @map("marketing_consent")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  homeBranch Branch? @relation(fields: [homeBranchId], references: [id], onDelete: SetNull)
+
+  @@index([homeBranchId], map: "idx_member_profiles_home_branch_id")
+  @@index([identityStatus], map: "idx_member_profiles_identity_status")
+  @@index([status], map: "idx_member_profiles_status")
+  @@map("member_profiles")
+}
+
+model StaffProfile {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authUserId      String      @unique @map("auth_user_id") @db.Uuid
+  emailNormalized String      @unique @map("email_normalized")
+  fullName        String      @map("full_name")
+  phone           String?
+  defaultBranchId String?     @map("default_branch_id") @db.Uuid
+  status          StaffStatus @default(ACTIVE)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  defaultBranch       Branch?                   @relation(fields: [defaultBranchId], references: [id], onDelete: SetNull)
+  staffRoles          StaffRole[]               @relation("StaffRoleMember")
+  assignedStaffRoles  StaffRole[]               @relation("StaffRoleAssigner")
+  permissionOverrides StaffPermissionOverride[] @relation("StaffOverrideTarget")
+  updatedOverrides    StaffPermissionOverride[] @relation("StaffOverrideUpdater")
+
+  @@index([defaultBranchId], map: "idx_staff_profiles_default_branch_id")
+  @@index([status], map: "idx_staff_profiles_status")
+  @@map("staff_profiles")
+}
+
+model StaffRole {
+  staffId           String   @map("staff_id") @db.Uuid
+  roleId            String   @map("role_id") @db.Uuid
+  assignedByStaffId String?  @map("assigned_by_staff_id") @db.Uuid
+  assignedAt        DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+
+  staff      StaffProfile  @relation("StaffRoleMember", fields: [staffId], references: [id], onDelete: Cascade)
+  role       Role          @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy StaffProfile? @relation("StaffRoleAssigner", fields: [assignedByStaffId], references: [id], onDelete: SetNull)
+
+  @@id([staffId, roleId])
+  @@index([roleId], map: "idx_staff_roles_role_id")
+  @@index([assignedByStaffId], map: "idx_staff_roles_assigned_by")
+  @@map("staff_roles")
+}
+
+model StaffPermissionOverride {
+  staffId          String         @map("staff_id") @db.Uuid
+  permissionId     String         @map("permission_id") @db.Uuid
+  effect           OverrideEffect
+  reason           String         @default("")
+  updatedByStaffId String?        @map("updated_by_staff_id") @db.Uuid
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staff      StaffProfile  @relation("StaffOverrideTarget", fields: [staffId], references: [id], onDelete: Cascade)
+  permission Permission    @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  updatedBy  StaffProfile? @relation("StaffOverrideUpdater", fields: [updatedByStaffId], references: [id], onDelete: SetNull)
+
+  @@id([staffId, permissionId])
+  @@index([permissionId], map: "idx_staff_permission_overrides_permission_id")
+  @@index([updatedByStaffId], map: "idx_staff_permission_overrides_updated_by")
+  @@map("staff_permission_overrides")
 }

@@ -3,25 +3,35 @@ import cors from 'cors'
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
 import type { PrismaClient } from '@prisma/client'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ApiErrorResponse } from '@rally/shared'
 import type { Logger } from 'pino'
 
 import type { AppEnv } from './config/env'
 import { createLogger } from './config/logger'
+import { createJwksTokenVerifier, type AccessTokenVerifier } from './integrations/jwt'
+import { createRequireAuth } from './middleware/auth'
 import { AppError, createErrorHandler } from './middleware/errors'
 import { createHttpLogger } from './middleware/httpLogger'
 import { notFoundHandler } from './middleware/notFound'
 import { requestIdMiddleware } from './middleware/requestId'
 import { createBranchesRouter } from './modules/branches/branches.router'
 import { createHealthRouter } from './modules/health/health.router'
+import {
+  createAuthRouter,
+  createIdentityPublicRouter,
+  createMembersSelfRouter,
+} from './modules/identity/identity.router'
 import { createMarketingLocationsRouter } from './modules/marketing-locations/marketing-locations.router'
+import { createStaffAdminRouter } from './modules/staff/staff.router'
 
 export type CreateAppOptions = {
   env: AppEnv
   prisma: PrismaClient
   logger?: Logger
-  /** Optional hook strictly for testing middleware (e.g. idempotency) on the real Express pipeline. */
-  mountTestRoutes?: (router: Router) => void
+  verifyToken?: AccessTokenVerifier
+  supabaseAdmin?: SupabaseClient | null
+  mountTestRoutes?: (router: Router, helpers: { requireAuth: express.RequestHandler }) => void
 }
 
 export function createApp(options: CreateAppOptions): Express {
@@ -29,6 +39,12 @@ export function createApp(options: CreateAppOptions): Express {
   const logger = options.logger ?? createLogger(env.LOG_LEVEL)
   const isProduction = env.NODE_ENV === 'production'
   const allowedOrigins = new Set(env.CORS_ORIGINS)
+  const verifyToken = options.verifyToken ?? createJwksTokenVerifier(env)
+  const requireAuth = createRequireAuth({
+    prisma,
+    verifyToken,
+    supabaseAdmin: options.supabaseAdmin,
+  })
 
   const app = express()
   app.disable('x-powered-by')
@@ -82,9 +98,13 @@ export function createApp(options: CreateAppOptions): Express {
   apiV1.use('/health', createHealthRouter(prisma))
   apiV1.use('/branches', createBranchesRouter(prisma))
   apiV1.use('/marketing-locations', createMarketingLocationsRouter(prisma))
+  apiV1.use('/auth', createAuthRouter(prisma, requireAuth))
+  apiV1.use('/identity', createIdentityPublicRouter(prisma))
+  apiV1.use('/members', createMembersSelfRouter(prisma, requireAuth))
+  apiV1.use('/admin', createStaffAdminRouter(prisma, requireAuth, options.supabaseAdmin))
 
   if (options.mountTestRoutes) {
-    options.mountTestRoutes(apiV1)
+    options.mountTestRoutes(apiV1, { requireAuth })
   }
 
   app.use('/api/v1', apiV1)

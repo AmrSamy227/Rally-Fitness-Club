@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { OVERRIDE_EFFECTS, STAFF_STATUSES, TRAINING_MODES } from './enums'
+import { PERMISSION_KEYS } from './permissions'
 
 export function normalizeEmail(input: string): string {
   return input.trim().toLowerCase()
@@ -43,3 +45,67 @@ export const leadInquirySchema = z.object({
 })
 
 export type LeadInquiryInput = z.infer<typeof leadInquirySchema>
+
+export const provisionalGuestSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.'),
+  fullName: z.string().trim().min(2, 'Enter your full name.').max(120),
+  phone: egyptianMobileSchema.optional(),
+  homeBranchId: z.string().uuid().optional(),
+  trainingMode: z.enum(TRAINING_MODES).optional(),
+  marketingConsent: z.boolean().optional(),
+})
+export type ProvisionalGuestInput = z.infer<typeof provisionalGuestSchema>
+
+export const onboardingCompleteSchema = z.object({
+  fullName: z.string().trim().min(2, 'Enter your full name.').max(120),
+  phone: egyptianMobileSchema.optional(),
+  homeBranchId: z.string().uuid().optional(),
+  trainingMode: z.enum(TRAINING_MODES).optional(),
+  marketingConsent: z.boolean().optional(),
+})
+export type OnboardingCompleteInput = z.infer<typeof onboardingCompleteSchema>
+
+export const claimProvisionalSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.').optional(),
+})
+export type ClaimProvisionalInput = z.infer<typeof claimProvisionalSchema>
+
+export const updateOwnMemberProfileSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  phone: egyptianMobileSchema.nullable().optional(),
+  homeBranchId: z.string().uuid().nullable().optional(),
+  trainingMode: z.enum(TRAINING_MODES).optional(),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format.').nullable().optional(),
+  emergencyContact: z.string().trim().max(160).nullable().optional(),
+  marketingConsent: z.boolean().optional(),
+})
+export type UpdateOwnMemberProfileInput = z.infer<typeof updateOwnMemberProfileSchema>
+
+export const staffOverrideInputSchema = z.object({
+  permissionKey: z.enum(PERMISSION_KEYS),
+  effect: z.enum(OVERRIDE_EFFECTS),
+  reason: z.string().trim().min(3, 'Provide a brief reason for this override.').max(250),
+})
+
+export const createStaffSchema = z.object({
+  authUserId: z.string().uuid(),
+  email: z.string().trim().email(),
+  fullName: z.string().trim().min(2).max(120),
+  phone: egyptianMobileSchema.optional(),
+  defaultBranchId: z.string().uuid().nullable().optional(),
+  status: z.enum(STAFF_STATUSES).default('ACTIVE'),
+  roleIds: z.array(z.string().uuid()).min(1, 'Assign at least one role.'),
+  overrides: z.array(staffOverrideInputSchema).default([]),
+})
+export type CreateStaffInput = z.infer<typeof createStaffSchema>
+
+export const updateStaffSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  phone: egyptianMobileSchema.nullable().optional(),
+  defaultBranchId: z.string().uuid().nullable().optional(),
+  status: z.enum(STAFF_STATUSES).optional(),
+  roleIds: z.array(z.string().uuid()).min(1, 'At least one role is required.').optional(),
+  overrides: z.array(staffOverrideInputSchema).optional(),
+  reason: z.string().trim().max(250).optional(),
+})
+export type UpdateStaffInput = z.infer<typeof updateStaffSchema>
