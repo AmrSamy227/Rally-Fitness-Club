@@ -542,5 +542,75 @@ describeDb('Phase 04 — Membership Catalog, Access Products & Lifecycle Engine'
       .send({ action: 'REACTIVATE', reason: 'Member returned' })
       .expect(200)
     expect((await runtimePrisma.subscription.findUniqueOrThrow({ where: { id: upg.body.data.subscription.id } })).status).toBe('ACTIVE')
+
+    // DB partial unique index forbids a conflicting second ACTIVE TIME_BASED subscription
+    const pacePlan = await ownerPrisma.membershipPlan.findUniqueOrThrow({
+      where: { code: 'pace' },
+      include: { terms: { where: { termCode: '1m' } } },
+    })
+    await expect(
+      ownerPrisma.subscription.create({
+        data: {
+          memberId,
+          planId: pacePlan.id,
+          planTermId: pacePlan.terms[0]!.id,
+          planType: 'TIME_BASED',
+          homeBranchId: flagshipBranchId,
+          status: 'ACTIVE',
+          pricePaidEgp: '900.00',
+          planSnapshotJson: {},
+        },
+      }),
+    ).rejects.toThrow()
+
+    // Next-renewal DOWNGRADE (Stride -> Pace) queues as SCHEDULED at current.endsAt
+    const dwn = await request(app)
+      .post('/api/v1/subscriptions/me/change-plan')
+      .set('Authorization', 'Bearer member-tok')
+      .set('Idempotency-Key', `${prefix}-stride-dwn`)
+      .send({ targetPlanCode: 'pace', targetTermCode: '1m', changeMode: 'DOWNGRADE' })
+      .expect(201)
+    await request(app)
+      .post(`/api/v1/payments/${dwn.body.data.payment.id}/mock-complete`)
+      .set('Authorization', 'Bearer member-tok')
+      .set('Idempotency-Key', `${prefix}-stride-dwn-pay`)
+      .send({ outcome: 'SUCCEEDED' })
+      .expect(200)
+
+    const scheduledDwn = await runtimePrisma.subscription.findUniqueOrThrow({
+      where: { id: dwn.body.data.subscription.id },
+    })
+    expect(scheduledDwn.status).toBe('SCHEDULED')
+
+    // Cancel active Stride subscription -> access revoked immediately
+    await request(app)
+      .post(`/api/v1/admin/subscriptions/${upg.body.data.subscription.id}/status`)
+      .set('Authorization', 'Bearer owner-tok')
+      .send({ action: 'CANCEL', reason: 'Cancelled for E2E verification' })
+      .expect(200)
+    const cancelledStride = await runtimePrisma.subscription.findUniqueOrThrow({
+      where: { id: upg.body.data.subscription.id },
+    })
+    expect(cancelledStride.status).toBe('CANCELLED')
+    expect(cancelledStride.cancelledAt).not.toBeNull()
+    expect(
+      (await validateAccessEntitlement(runtimePrisma, {
+        subscriptionId: cancelledStride.id,
+        branchId: flagshipBranchId,
+      })).allowed,
+    ).toBe(false)
+
+    // First cancel the earlier queued renewal `ren` so `dwn` is next in line (proves conflict-free single ACTIVE invariant)
+    await request(app)
+      .post(`/api/v1/admin/subscriptions/${ren.body.data.subscription.id}/status`)
+      .set('Authorization', 'Bearer owner-tok')
+      .send({ action: 'CANCEL', reason: 'Cleared queued renewal before downgrade sweep' })
+      .expect(200)
+
+    // Advance clock past downgrade startsAt -> lifecycle sweep promotes Pace to ACTIVE
+    await runLifecycleSweep(runtimePrisma, new Date(scheduledDwn.startsAt!.getTime() + 60_000))
+    expect(
+      (await runtimePrisma.subscription.findUniqueOrThrow({ where: { id: scheduledDwn.id } })).status,
+    ).toBe('ACTIVE')
   })
 })

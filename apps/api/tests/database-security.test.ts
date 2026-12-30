@@ -148,6 +148,26 @@ describeDb('Database foundation, seed idempotency, least-privilege role & RLS (2
       where: { key: 'pt_cancel_cutoff_hours' },
       data: { valueJson: 12, updatedByActorId: 'system-seed' },
     })
+
+    // Seed must NEVER overwrite admin-edited membership plan prices
+    const pacePlan = await ownerPrisma.membershipPlan.findUniqueOrThrow({
+      where: { code: 'pace' },
+      include: { terms: { where: { termCode: '1m' } } },
+    })
+    const paceTermId = pacePlan.terms[0]!.id
+    await ownerPrisma.membershipPlanTerm.update({
+      where: { id: paceTermId },
+      data: { priceEgp: '1111.00' },
+    })
+    await runSeed(ownerPrisma)
+    const afterReseed = await ownerPrisma.membershipPlanTerm.findUniqueOrThrow({
+      where: { id: paceTermId },
+    })
+    expect(afterReseed.priceEgp?.toString()).toBe('1111')
+    await ownerPrisma.membershipPlanTerm.update({
+      where: { id: paceTermId },
+      data: { priceEgp: '900.00' },
+    })
   })
 
   it('enforces foreign keys and unique constraints on marketing_locations', async () => {

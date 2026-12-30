@@ -8,7 +8,7 @@ import { createApp } from '../src/app'
 import { loadEnv } from '../src/config/env'
 import { createLogger } from '../src/config/logger'
 import { runSeed } from '../prisma/seed'
-import { deductVisitAtomically } from '../src/modules/memberships/access-engine.service'
+import { deductVisitAtomically, validateAccessEntitlement } from '../src/modules/memberships/access-engine.service'
 
 const runtimeUrl = process.env.DATABASE_URL
 const ownerUrl = process.env.DIRECT_URL ?? runtimeUrl
@@ -24,7 +24,9 @@ describeDb('Phase 04 — Payments Integrity, Exclusive-Arc FK, Webhooks, Promos 
   const webhookSecret = 'rally-phase04-test-hmac-secret'
   const financeAuthId = randomUUID()
   const memberAuthId = randomUUID()
+  const freshAuthId = randomUUID()
   const memberEmail = `${prefix}-member@example.com`
+  const freshEmail = `${prefix}-fresh@example.com`
   const guestEmail = `${prefix}-guest@example.com`
 
   let flagshipBranchId = ''
@@ -48,6 +50,7 @@ describeDb('Phase 04 — Payments Integrity, Exclusive-Arc FK, Webhooks, Promos 
     verifyToken: async (token) => {
       if (token === 'fin-tok') return { authUserId: financeAuthId, email: `${prefix}-fin@example.com`, emailVerified: true }
       if (token === 'mem-tok') return { authUserId: memberAuthId, email: memberEmail, emailVerified: true }
+      if (token === 'fresh-tok') return { authUserId: freshAuthId, email: freshEmail, emailVerified: true }
       return null
     },
   })
@@ -113,7 +116,7 @@ describeDb('Phase 04 — Payments Integrity, Exclusive-Arc FK, Webhooks, Promos 
 
   afterAll(async () => {
     const members = await ownerPrisma.memberProfile.findMany({
-      where: { emailNormalized: { in: [memberEmail, guestEmail] } },
+      where: { emailNormalized: { in: [memberEmail, freshEmail, guestEmail] } },
       select: { id: true },
     })
     const mIds = members.map((m) => m.id)
@@ -379,5 +382,98 @@ describeDb('Phase 04 — Payments Integrity, Exclusive-Arc FK, Webhooks, Promos 
     expect(okGuest.body.data.member.identityStatus).toBe('PROVISIONAL')
     expect(okGuest.body.data.member.claimRequired).toBe(true)
     expect(okGuest.body.data.checkoutToken).toBeTruthy()
+  })
+
+  it('enforces idempotent checkout replay, full refund revocation, and signed-in auto-onboarding E2E', async () => {
+    // 1. Idempotent checkout replay returns identical IDs with zero duplicates
+    const idemKey = `${prefix}-idem-replay`
+    const first = await request(app)
+      .post('/api/v1/subscriptions/checkout')
+      .set('Authorization', 'Bearer mem-tok')
+      .set('Idempotency-Key', idemKey)
+      .send({ planCode: 'pace', termCode: '1m', branchId: flagshipBranchId })
+      .expect(201)
+    const second = await request(app)
+      .post('/api/v1/subscriptions/checkout')
+      .set('Authorization', 'Bearer mem-tok')
+      .set('Idempotency-Key', idemKey)
+      .send({ planCode: 'pace', termCode: '1m', branchId: flagshipBranchId })
+      .expect(201)
+
+    expect(second.headers['idempotency-replayed']).toBe('true')
+    expect(second.body.data.subscription.id).toBe(first.body.data.subscription.id)
+    expect(second.body.data.payment.id).toBe(first.body.data.payment.id)
+
+    // Complete payment twice safely
+    const payId = first.body.data.payment.id
+    const subId = first.body.data.subscription.id
+    await request(app)
+      .post(`/api/v1/payments/${payId}/mock-complete`)
+      .set('Authorization', 'Bearer mem-tok')
+      .set('Idempotency-Key', `${prefix}-idem-pay-1`)
+      .send({ outcome: 'SUCCEEDED' })
+      .expect(200)
+    await request(app)
+      .post(`/api/v1/payments/${payId}/mock-complete`)
+      .set('Authorization', 'Bearer mem-tok')
+      .set('Idempotency-Key', `${prefix}-idem-pay-2`)
+      .send({ outcome: 'SUCCEEDED' })
+      .expect(200)
+
+    // 2. Full refund revokes payment & subscription access immediately
+    const fullRef = await request(app)
+      .post(`/api/v1/admin/payments/${payId}/refund`)
+      .set('Authorization', 'Bearer fin-tok')
+      .set('Idempotency-Key', `${prefix}-full-refund`)
+      .send({ reason: 'Full refund E2E verification' })
+      .expect(200)
+    expect(fullRef.body.data.status).toBe('REFUNDED')
+
+    const refundedSub = await ownerPrisma.subscription.findUniqueOrThrow({ where: { id: subId } })
+    expect(refundedSub.status).toBe('REFUNDED')
+    expect(refundedSub.refundedAt).not.toBeNull()
+    const afterRefundAccess = await validateAccessEntitlement(runtimePrisma, {
+      subscriptionId: subId,
+      branchId: flagshipBranchId,
+    })
+    expect(afterRefundAccess.allowed).toBe(false)
+
+    // 3. Signed-in verified user with NO pre-existing MemberProfile checks out seamlessly
+    const onboardCo = await request(app)
+      .post('/api/v1/subscriptions/checkout')
+      .set('Authorization', 'Bearer fresh-tok')
+      .set('Idempotency-Key', `${prefix}-fresh-co`)
+      .send({ planCode: 'stride', termCode: '1m', branchId: flagshipBranchId })
+      .expect(201)
+    expect(onboardCo.body.data.member.identityStatus).toBe('VERIFIED')
+
+    // Read-only polling stays PENDING and never activates
+    const pollBefore = await request(app)
+      .get(`/api/v1/payments/${onboardCo.body.data.payment.id}/status`)
+      .set('Authorization', 'Bearer fresh-tok')
+      .expect(200)
+    expect(pollBefore.body.data.status).toBe('PENDING')
+
+    // Complete payment -> portal /subscriptions/me and /payments/me reflect live state
+    await request(app)
+      .post(`/api/v1/payments/${onboardCo.body.data.payment.id}/mock-complete`)
+      .set('Authorization', 'Bearer fresh-tok')
+      .set('Idempotency-Key', `${prefix}-fresh-pay`)
+      .send({ outcome: 'SUCCEEDED' })
+      .expect(200)
+
+    const mySubs = await request(app)
+      .get('/api/v1/subscriptions/me')
+      .set('Authorization', 'Bearer fresh-tok')
+      .expect(200)
+    expect(mySubs.body.data.subscriptions[0].status).toBe('ACTIVE')
+    expect(mySubs.body.data.subscriptions[0].planSnapshot.planCode).toBe('stride')
+
+    const myPays = await request(app)
+      .get('/api/v1/payments/me')
+      .set('Authorization', 'Bearer fresh-tok')
+      .expect(200)
+    expect(myPays.body.data[0].status).toBe('SUCCEEDED')
+    expect(myPays.body.data[0].isSimulated).toBe(true)
   })
 })
