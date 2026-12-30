@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
   ApiResponse,
   CreateStaffInput,
+  InviteStaffInput,
   RoleWithPermissionsDto,
   StaffProfileDto,
   UpdateStaffInput,
@@ -11,9 +12,11 @@ import type {
 
 import {
   createStaffProfile,
+  inviteStaffMember,
   listRolesWithPermissions,
   listStaffProfiles,
   updateStaffProfile,
+  type StaffInviteRuntimeConfig,
 } from './staff.service'
 
 export function createListRolesController(prisma: PrismaClient) {
@@ -86,6 +89,28 @@ export function createUpdateStaffController(
         data,
         meta: { ...(req.requestId ? { requestId: req.requestId } : {}) },
       } satisfies ApiResponse<StaffProfileDto>)
+    } catch (error) {
+      next(error)
+    }
+  }
+}
+
+export function createInviteStaffController(
+  prisma: PrismaClient,
+  supabaseAdmin?: SupabaseClient | null,
+  inviteConfig: StaffInviteRuntimeConfig = { invitationsEnabled: false, nodeEnv: 'development' },
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await inviteStaffMember(prisma, req.auth!, req.body as InviteStaffInput, {
+        requestId: req.requestId,
+        supabaseAdmin,
+        inviteConfig,
+      })
+      res.status(result.created ? 201 : 200).json({
+        data: result,
+        meta: { ...(req.requestId ? { requestId: req.requestId } : {}) },
+      })
     } catch (error) {
       next(error)
     }

@@ -4,6 +4,7 @@ import {
   normalizeEmail,
   resolveEffectivePermissions,
   type CreateStaffInput,
+  type InviteStaffInput,
   type PermissionKey,
   type PermissionOverride,
   type RoleWithPermissionsDto,
@@ -347,4 +348,197 @@ export async function updateStaffProfile(
     include: STAFF_INCLUDE,
   })
   return mapStaffRowToDto(updated)
+}
+
+export type StaffInviteRuntimeConfig = {
+  invitationsEnabled: boolean
+  publicAppUrl?: string
+  nodeEnv?: 'development' | 'test' | 'production'
+}
+
+export type StaffInviteResult = {
+  staff: StaffProfileDto
+  invitationStatus: 'INVITED' | 'ALREADY_PROVISIONED' | 'LINKED_EXISTING_AUTH'
+  created: boolean
+}
+
+/**
+ * Server-side staff invitation workflow:
+ * 1. Validates caller authorization (including OWNER_SUPER_ADMIN anti-escalation).
+ * 2. Refuses live invitation dispatch unless STAFF_INVITATIONS_ENABLED=true and a valid PUBLIC_APP_URL is configured.
+ * 3. Reuses existing StaffProfile or existing Supabase Auth user idempotently to prevent duplicate Auth accounts.
+ * 4. Dispatches Supabase Auth inviteUserByEmail -> /auth/callback?next=/auth/set-password and records StaffProfile + StaffRole + AuditLog.
+ */
+export async function inviteStaffMember(
+  prisma: PrismaClient,
+  auth: AuthContext,
+  input: InviteStaffInput,
+  options: {
+    requestId?: string
+    supabaseAdmin?: SupabaseClient | null
+    inviteConfig: StaffInviteRuntimeConfig
+  },
+): Promise<StaffInviteResult> {
+  const emailNormalized = normalizeEmail(input.email)
+  const uniqueRoleIds = Array.from(new Set(input.roleIds))
+  const roles = await prisma.role.findMany({
+    where: { id: { in: uniqueRoleIds } },
+    select: { id: true, key: true },
+  })
+  if (roles.length !== uniqueRoleIds.length) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'One or more roleIds do not exist.')
+  }
+
+  if (!isOwner(auth) && roles.some((r) => r.key === OWNER_ROLE_KEY)) {
+    throw new AppError(403, 'FORBIDDEN', 'Only OWNER_SUPER_ADMIN can invite an owner account.')
+  }
+
+  if (input.defaultBranchId) {
+    const branch = await prisma.branch.findUnique({
+      where: { id: input.defaultBranchId },
+      select: { id: true, isActive: true },
+    })
+    if (!branch || !branch.isActive) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Selected defaultBranchId is not an active operational branch.')
+    }
+  }
+
+  const existingStaff = await prisma.staffProfile.findUnique({
+    where: { emailNormalized },
+    include: STAFF_INCLUDE,
+  })
+  if (existingStaff) {
+    return {
+      staff: mapStaffRowToDto(existingStaff),
+      invitationStatus: 'ALREADY_PROVISIONED',
+      created: false,
+    }
+  }
+
+  const baseAppUrl = options.inviteConfig.publicAppUrl?.trim().replace(/\/$/, '') ?? ''
+  if (!options.inviteConfig.invitationsEnabled || !baseAppUrl) {
+    throw new AppError(
+      503,
+      'CONFLICT',
+      'Staff email invitations are disabled until PUBLIC_APP_URL and custom SMTP delivery are configured.',
+    )
+  }
+
+  if (options.inviteConfig.nodeEnv === 'production') {
+    const parsed = new URL(baseAppUrl)
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Production staff invitations cannot redirect to localhost.',
+      )
+    }
+  }
+
+  if (!options.supabaseAdmin) {
+    throw new AppError(503, 'CONFLICT', 'Supabase admin client is not configured.')
+  }
+
+  const redirectTo = `${baseAppUrl}/auth/callback?next=/auth/set-password`
+  let authUserId: string | null = null
+  let invitationStatus: StaffInviteResult['invitationStatus'] = 'INVITED'
+
+  // Check if a Supabase Auth user already exists for this email to prevent duplicates on retry.
+  const { data: listed } = await options.supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 })
+  const existingAuthUser = listed?.users?.find((u) => u.email && normalizeEmail(u.email) === emailNormalized)
+
+  if (existingAuthUser) {
+    authUserId = existingAuthUser.id
+    invitationStatus = 'LINKED_EXISTING_AUTH'
+  } else {
+    const { data: invited, error: inviteError } = await options.supabaseAdmin.auth.admin.inviteUserByEmail(
+      emailNormalized,
+      {
+        redirectTo,
+        data: {
+          full_name: input.fullName,
+          rally_staff_invite: true,
+        },
+      },
+    )
+    if (inviteError || !invited?.user?.id) {
+      throw new AppError(
+        502,
+        'INTERNAL_ERROR',
+        inviteError?.message ?? 'Unable to dispatch staff invitation via Supabase Auth.',
+      )
+    }
+    authUserId = invited.user.id
+  }
+
+  const overrideKeys = Array.from(new Set(input.overrides.map((o) => o.permissionKey)))
+  const permissions = overrideKeys.length
+    ? await prisma.permission.findMany({
+        where: { key: { in: overrideKeys } },
+        select: { id: true, key: true },
+      })
+    : []
+  const permIdByKey = new Map(permissions.map((p) => [p.key, p.id]))
+
+  const createdId = await prisma.$transaction(async (tx) => {
+    const staff = await tx.staffProfile.create({
+      data: {
+        authUserId: authUserId!,
+        emailNormalized,
+        fullName: input.fullName,
+        phone: input.phone ?? null,
+        defaultBranchId: input.defaultBranchId ?? null,
+        status: 'ACTIVE',
+      },
+    })
+
+    await tx.staffRole.createMany({
+      data: uniqueRoleIds.map((roleId) => ({
+        staffId: staff.id,
+        roleId,
+        assignedByStaffId: auth.staff?.id ?? null,
+      })),
+    })
+
+    if (input.overrides.length > 0) {
+      await tx.staffPermissionOverride.createMany({
+        data: input.overrides.map((ov) => ({
+          staffId: staff.id,
+          permissionId: permIdByKey.get(ov.permissionKey)!,
+          effect: ov.effect,
+          reason: ov.reason,
+          updatedByStaffId: auth.staff?.id ?? null,
+        })),
+      })
+    }
+
+    await recordAuditLog(tx, {
+      actorId: auth.authUserId,
+      actorRole: auth.roles.join(','),
+      action: 'staff:invited',
+      entityType: 'staff_profiles',
+      entityId: staff.id,
+      branchId: staff.defaultBranchId,
+      requestId: options.requestId,
+      metadata: {
+        invitationStatus,
+        roleKeys: roles.map((r) => r.key),
+        overridesCount: input.overrides.length,
+        redirectTarget: '/auth/callback?next=/auth/set-password',
+      },
+    })
+
+    return staff.id
+  })
+
+  const full = await prisma.staffProfile.findUniqueOrThrow({
+    where: { id: createdId },
+    include: STAFF_INCLUDE,
+  })
+
+  return {
+    staff: mapStaffRowToDto(full),
+    invitationStatus,
+    created: true,
+  }
 }

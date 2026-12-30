@@ -467,4 +467,108 @@ describeDb('Phase 03 — Auth, JWKS verification, Guest Identity & Multi-Role RB
     expect(actions).toContain('identity:provisional_claimed')
     expect(actions).toContain('member:profile_updated_self')
   })
+
+  it('enforces safe staff invitation guardrails, anti-escalation, and idempotent provisioning', async () => {
+    const ownerToken = await signTestJwt({
+      sub: ownerAuthId,
+      email: `${testPrefix}-owner@example.com`,
+    })
+    const adminToken = await signTestJwt({
+      sub: adminAuthId,
+      email: `${testPrefix}-admin@example.com`,
+    })
+
+    const rolesRes = await request(app)
+      .get('/api/v1/admin/roles')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200)
+    const ownerRole = rolesRes.body.data.find((r: { key: string }) => r.key === 'OWNER_SUPER_ADMIN')
+    const receptionRole = rolesRes.body.data.find((r: { key: string }) => r.key === 'RECEPTIONIST')
+
+    // 1. Safe default: disabled when STAFF_INVITATIONS_ENABLED=false
+    const disabledRes = await request(app)
+      .post('/api/v1/admin/staff/invite')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        email: `${testPrefix}-invite-disabled@example.com`,
+        fullName: 'Disabled Invite Test',
+        roleIds: [receptionRole.id],
+      })
+      .expect(503)
+    expect(disabledRes.body.error.code).toBe('CONFLICT')
+
+    // 2. Enabled app with mocked Supabase Admin
+    const invitedEmail = `${testPrefix}-invited-staff@example.com`
+    const invitedAuthId = crypto.randomUUID()
+    let inviteCalls = 0
+    const mockSupabaseAdmin = {
+      auth: {
+        admin: {
+          listUsers: async () => ({ data: { users: [] }, error: null }),
+          inviteUserByEmail: async () => {
+            inviteCalls += 1
+            return { data: { user: { id: invitedAuthId, email: invitedEmail } }, error: null }
+          },
+        },
+      },
+    } as unknown as Parameters<typeof createApp>[0]['supabaseAdmin']
+
+    const inviteEnv = loadEnv({
+      NODE_ENV: 'test',
+      LOG_LEVEL: 'silent',
+      DATABASE_URL: runtimeUrl,
+      SUPABASE_URL: 'https://rally-test.supabase.co',
+      SUPABASE_JWKS_URL: jwksUrl,
+      STAFF_INVITATIONS_ENABLED: 'true',
+      PUBLIC_APP_URL: 'https://rally-club.example.com',
+    })
+    const inviteApp = createApp({
+      env: inviteEnv,
+      prisma: runtimePrisma,
+      logger,
+      verifyToken: createJwksTokenVerifier(inviteEnv),
+      supabaseAdmin: mockSupabaseAdmin,
+    })
+
+    // 2a. Non-owner ADMIN cannot invite OWNER_SUPER_ADMIN
+    const escRes = await request(inviteApp)
+      .post('/api/v1/admin/staff/invite')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: `${testPrefix}-esc-owner@example.com`,
+        fullName: 'Escalated Owner',
+        roleIds: [ownerRole.id],
+      })
+      .expect(403)
+    expect(escRes.body.error.code).toBe('FORBIDDEN')
+
+    // 2b. Owner invites Receptionist -> 201 + StaffProfile + AuditLog
+    const firstInvite = await request(inviteApp)
+      .post('/api/v1/admin/staff/invite')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        email: invitedEmail,
+        fullName: 'Invited Receptionist',
+        roleIds: [receptionRole.id],
+      })
+      .expect(201)
+    expect(firstInvite.body.data.created).toBe(true)
+    expect(firstInvite.body.data.invitationStatus).toBe('INVITED')
+    expect(firstInvite.body.data.staff.authUserId).toBe(invitedAuthId)
+    expect(inviteCalls).toBe(1)
+
+    // 2c. Retry is idempotent and does NOT call inviteUserByEmail again
+    const retryInvite = await request(inviteApp)
+      .post('/api/v1/admin/staff/invite')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        email: invitedEmail,
+        fullName: 'Invited Receptionist',
+        roleIds: [receptionRole.id],
+      })
+      .expect(200)
+    expect(retryInvite.body.data.created).toBe(false)
+    expect(retryInvite.body.data.invitationStatus).toBe('ALREADY_PROVISIONED')
+    expect(inviteCalls).toBe(1)
+  })
 })

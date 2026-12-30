@@ -33,6 +33,11 @@ const envSchema = z.object({
   KASHIER_API_KEY: z.string().optional(),
   WEBHOOK_SIGNING_SECRET: z.string().optional(),
   LIFECYCLE_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(0),
+  STAFF_INVITATIONS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  PUBLIC_APP_URL: z.string().url().optional().or(z.literal('')),
 })
 
 export type AppEnv = z.infer<typeof envSchema>

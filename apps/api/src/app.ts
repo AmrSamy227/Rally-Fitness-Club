@@ -180,7 +180,14 @@ export function createApp(options: CreateAppOptions): Express {
     '/payments',
     createPaymentsRouter(prisma, requireAuth, paymentsConfig, resolveOptionalAuth),
   )
-  apiV1.use('/admin', createStaffAdminRouter(prisma, requireAuth, options.supabaseAdmin))
+  apiV1.use(
+    '/admin',
+    createStaffAdminRouter(prisma, requireAuth, options.supabaseAdmin, {
+      invitationsEnabled: env.STAFF_INVITATIONS_ENABLED,
+      publicAppUrl: env.PUBLIC_APP_URL,
+      nodeEnv: env.NODE_ENV,
+    }),
+  )
   apiV1.use('/admin', createCatalogAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createSubscriptionsAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createPaymentsAdminRouter(prisma, requireAuth))

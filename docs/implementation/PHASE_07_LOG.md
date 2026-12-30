@@ -35,6 +35,12 @@
 - Existing UI preserved: only `PortalClient.tsx` received a permission-gated `Admin Center` link.
 
 ## 5. Verification & Remote Status
-- `pnpm db:migrate:verify` (PG 19): **9/9 Vitest suites (48/48 tests)**, `typecheck`, `lint`, `build:api`, and `build:web` (`22/22` static + SSR routes) passed.
+- `pnpm db:migrate:verify` (PG 19): **9/9 Vitest suites (49/49 tests)**, `typecheck`, `lint`, `build:api`, and `build:web` (`22/22` static + SSR routes) passed.
 - **Authenticated Chrome Browser Acceptance**: Passed across all 9 `/admin` sidebar routes, CRM lifecycle (create -> assign -> activity/follow-up -> status -> convert + duplicate protection), Member 360°, `/admin/memberships`, `/admin/settings` + `/admin/audit` (`SITE_SETTING_UPDATED`), `/admin/branches`, responsive viewports (`1440px`, `1024px`, `768px`, `375px` mobile drawer, zero horizontal overflow), GSAP + `prefers-reduced-motion: reduce`, with 0 app console errors and 0 failed network requests. Synthetic test data and ephemeral staff account were cleaned up afterward.
-- **Remote Supabase (`pgigibkumyxqkcjaanum`)**: Migrations 1–5 applied; **Migrations 6, 7, 8 & 9 NOT applied remotely**.
+- **Remote Supabase (`pgigibkumyxqkcjaanum`, PostgreSQL `17.12`)**:
+  - Pre-migration backup taken outside repo (`pg_dump --schema=public`, `132,583` bytes).
+  - **Migrations 1–9 applied & verified** via `pnpm db:migrate:remote`: `41` public tables, RLS enabled on `41/41` tables, `98` policies scoped strictly `TO rally_api_role`, `5` append-only ledger/audit triggers, `ON DELETE RESTRICT` on `pt_session_ledger.actor_staff_id`, anonymous PostgREST returns `401`.
+  - Idempotent remote seed verified (`branches: 1`, `marketing_locations: 5`, `roles: 10`, `permissions: 34`, `access_points: 2`, `trainers: 5`, `pt_plans: 4` all `DRAFT`, `staff_profiles: 0`).
+  - Added server-side `POST /api/v1/admin/staff/invite` (`STAFF_INVITATIONS_ENABLED=false` safe default) and CLI `scripts/operations/bootstrap-owner.mjs`.
+  - Operational docs created: `docs/operations/PRODUCTION_SUPABASE_SETUP.md` and `docs/operations/STAFF_ACCOUNT_ONBOARDING.md`.
+  - Email invitations remain disabled and no Vercel/Render deployment was performed.

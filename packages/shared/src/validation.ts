@@ -121,6 +121,16 @@ export const createStaffSchema = z.object({
 })
 export type CreateStaffInput = z.infer<typeof createStaffSchema>
 
+export const inviteStaffSchema = z.object({
+  email: z.string().trim().email(),
+  fullName: z.string().trim().min(2).max(120),
+  phone: egyptianMobileSchema.optional(),
+  defaultBranchId: z.string().uuid().nullable().optional(),
+  roleIds: z.array(z.string().uuid()).min(1, 'Assign at least one role.'),
+  overrides: z.array(staffOverrideInputSchema).default([]),
+})
+export type InviteStaffInput = z.infer<typeof inviteStaffSchema>
+
 export const updateStaffSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   phone: egyptianMobileSchema.nullable().optional(),
