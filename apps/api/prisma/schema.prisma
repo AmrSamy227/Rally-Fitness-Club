@@ -1194,7 +1194,7 @@ model PtSessionLedger {
 
   ptPackage  MemberPtPackage @relation(fields: [ptPackageId], references: [id], onDelete: Restrict)
   ptSession  PtSession?      @relation(fields: [ptSessionId], references: [id], onDelete: Restrict)
-  actorStaff StaffProfile?   @relation("PtLedgerActor", fields: [actorStaffId], references: [id], onDelete: SetNull)
+  actorStaff StaffProfile?   @relation("PtLedgerActor", fields: [actorStaffId], references: [id], onDelete: Restrict)
 
   @@index([ptPackageId, createdAt], map: "idx_pt_ledger_package_created")
   @@map("pt_session_ledger")
