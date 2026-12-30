@@ -1,135 +1,126 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { useReducedMotion, useScroll } from 'framer-motion'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 
-import { BrandButton } from '@/components/brand/BrandButton'
-import { Reveal } from '@/components/brand/Reveal'
-import { Section } from '@/components/brand/Section'
-import { SectionHeading } from '@/components/brand/SectionHeading'
-import { useTransitionNav } from '@/components/site/PageTransition'
-import { routes } from '@/data/club'
+import { facilities } from '@/legacy/shared/data/facilities'
+import { Button } from '@/legacy/shared/kit/Button'
+import { Container, Section } from '@/legacy/shared/kit/Section'
+import { SectionHeading } from '@/legacy/shared/kit/SectionHeading'
+import { FacilityPanel } from './FacilityPanel'
 
-const image = (id: string) => `https://cdn.magicpatterns.com/patterns/generated-images/${id}.jpg`
-
-const ZONES = [
-  {
-    id: 'strength',
-    name: 'Strength floor',
-    about: 'Racks, barbells and a long wall of dumbbells, with room to lift properly.',
-    alt: 'A lifter mid-deadlift on a gym floor lined with racks and dumbbells',
-    src: image('ae01c164-d35b-475a-bb95-564a479f8210'),
-    focus: '71% 50%',
-  },
-  {
-    id: 'cardio',
-    name: 'Cardio deck',
-    about: 'A line of treadmills by the windows. Run easy, run hard, run side by side.',
-    alt: 'Two people running on a long row of treadmills beside tall windows',
-    src: image('042b0bb0-8d56-48b2-b3fd-06824a9f322a'),
-    focus: '62% 50%',
-  },
-  {
-    id: 'functional',
-    name: 'Functional zone',
-    about: 'Turf, sleds, kettlebells and a rig. This is where the noise comes from.',
-    alt: 'A woman driving a weighted sled along a strip of turf',
-    src: image('5dea13f6-63d9-4481-8ca5-32c27cc96034'),
-    focus: '50% 50%',
-  },
-  {
-    id: 'cycling',
-    name: 'Cycling room',
-    about: 'Lights low, music up, everyone climbing the same hill.',
-    alt: 'Riders silhouetted against orange light in a dark cycling studio',
-    src: image('538adad2-b769-491f-ae44-588b4e9df6ba'),
-    focus: '53% 50%',
-  },
-  {
-    id: 'studio',
-    name: 'Studio',
-    about: 'Wooden floor, soft light and enough quiet to hear yourself breathe.',
-    alt: 'A yoga group holding warrior pose in a sunlit studio',
-    src: image('0d34a604-f901-4940-a0d9-62dc127ca72e'),
-    focus: '36% 50%',
-  },
-  {
-    id: 'changing',
-    name: 'Changing rooms',
-    about: 'Drop your bag, lace up, and head back out to your day feeling fresh.',
-    alt: 'Towels, a bottle and training shoes on a bench in front of dark lockers',
-    src: image('3dd2bcd7-ab96-4ee9-92ed-2bfa060de9a8'),
-    focus: '44% 50%',
-  },
-]
-
+/**
+ * One long corridor, walked sideways: swipe, scroll, use the arrows, or jump to a
+ * room by name. The seams between rooms lean like the wordmark.
+ */
 export function Facilities() {
-  const [active, setActive] = useState(0)
-  const navigate = useTransitionNav()
-  const zone = ZONES[active] ?? ZONES[0]!
+  const track = useRef<HTMLUListElement>(null)
+  const [room, setRoom] = useState(0)
+  const { scrollXProgress } = useScroll({ container: track })
+  const still = useReducedMotion()
+  const last = facilities.length - 1
+
+  /** How far the track scrolls to bring each room to the page's left gutter. */
+  const stops = () => {
+    const items = Array.from(track.current?.children ?? []).slice(0, facilities.length) as HTMLElement[]
+    const first = items[0]
+    if (!first) return []
+    return items.map((item) => item.offsetLeft - first.offsetLeft)
+  }
+
+  const walkTo = (i: number) => {
+    const left = stops()[Math.max(0, Math.min(last, i))]
+    if (left === undefined) return
+    track.current?.scrollTo({ left, behavior: still ? 'auto' : 'smooth' })
+  }
+
+  const onScroll = () => {
+    const list = stops()
+    if (list.length === 0) return
+    const at = track.current?.scrollLeft ?? 0
+    const distances = list.map((left) => Math.abs(left - at))
+    setRoom(distances.indexOf(Math.min(...distances)))
+  }
 
   return (
-    <Section id="facilities" tone="ink" edge="paper">
-      <SectionHeading
-        sectionId="facilities"
-        title="Walk the floor"
-        intro="Six rooms built for different kinds of effort, from heavy barbells to quiet recovery."
-        action={
-          <BrandButton
-            href={routes.facilities}
-            variant="line"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(routes.facilities)
-            }}
-          >
-            Explore all facilities
-          </BrandButton>
-        }
-      />
-
-      <Reveal className="mt-10 grid gap-6 lg:mt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-stretch">
-        <div role="tablist" aria-label="Club zones" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1">
-          {ZONES.map((item, i) => {
-            const on = i === active
-            return (
+    <Section id="facilities" tone="ink" edge="paper" contained={false}>
+      <Container>
+        <SectionHeading
+          sectionId="facilities"
+          title={
+            <>
+              Walk the <span className="type-outline">floor</span>
+            </>
+          }
+          intro="Six spaces, each with its own pace. Take the tour from the racks to the lockers."
+        />
+        <div className="mt-8 flex items-center justify-between gap-6 lg:mt-12">
+          <div role="group" aria-label="Go to a space" className="-ml-3 hidden flex-wrap lg:flex">
+            {facilities.map((f, i) => (
               <button
-                key={item.id}
+                key={f.id}
                 type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => setActive(i)}
-                className={`type-label flex min-h-12 cursor-pointer items-center justify-between rounded-[3px] border px-4 text-left text-sm transition-colors sm:text-base ${
-                  on
-                    ? 'border-flame bg-flame text-ink'
-                    : 'border-line bg-ink text-paper hover:border-flame hover:text-flame'
-                }`}
+                aria-current={i === room ? 'true' : undefined}
+                onClick={() => walkTo(i)}
+                className={`group/room type-label relative min-h-11 cursor-pointer px-3 text-base whitespace-nowrap transition-colors duration-150 ease-run hover:text-fg ${i === room ? 'text-fg' : 'text-soft'}`}
               >
-                <span>{item.name}</span>
-                <span className="hidden text-xs tabular-nums opacity-70 lg:inline">0{i + 1}</span>
+                {f.name}
+                <span
+                  aria-hidden="true"
+                  className={`slant absolute inset-x-3 bottom-1 h-[3px] bg-flame transition-opacity duration-150 ease-run ${i === room ? 'opacity-100' : 'opacity-0 group-hover/room:opacity-50'}`}
+                />
               </button>
-            )
-          })}
+            ))}
+          </div>
+          <p aria-live="polite" className="type-label text-lg lg:hidden">
+            {facilities[room]?.name}
+          </p>
+          <div className="flex shrink-0 gap-4 px-2">
+            <Button
+              variant="line"
+              className="w-12 px-0"
+              aria-label="Previous space"
+              disabled={room === 0}
+              onClick={() => walkTo(room - 1)}
+            >
+              <ArrowLeft aria-hidden="true" size={20} strokeWidth={2.5} />
+            </Button>
+            <Button
+              className="w-12 px-0"
+              aria-label="Next space"
+              disabled={room === last}
+              onClick={() => walkTo(room + 1)}
+            >
+              <ArrowRight aria-hidden="true" size={20} strokeWidth={2.5} />
+            </Button>
+          </div>
         </div>
+      </Container>
 
-        <div className="flex flex-col overflow-hidden rounded-[3px] border border-line bg-ink">
-          <div className="relative aspect-[16/10] w-full overflow-hidden bg-graphite">
-            <img
-              src={zone.src}
-              alt={zone.alt}
-              style={{ objectPosition: zone.focus }}
-              loading="lazy"
-              className="size-full object-cover transition-transform duration-300"
-            />
-          </div>
-          <div className="flex flex-col gap-2 p-6 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-flame">Zone 0{active + 1}</p>
-              <h3 className="type-display mt-1 text-2xl sm:text-3xl">{zone.name}</h3>
-            </div>
-            <p className="max-w-[44ch] text-soft">{zone.about}</p>
-          </div>
-        </div>
-      </Reveal>
+      {/* --lean is the panel height times tan(18deg); --room is a panel's width without it. */}
+      <ul
+        ref={track}
+        tabIndex={0}
+        aria-label="Spaces in the club, scrolls sideways"
+        onScroll={onScroll}
+        className="relative mt-6 flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto px-(--gutter) [scroll-padding-inline:var(--gutter)] [--gutter:1.25rem] [--h:19rem] [--lean:calc(var(--h)*0.325)] [--room:72vw] focus-visible:-outline-offset-4 sm:[--gutter:2rem] sm:[--h:25rem] sm:[--room:64vw] lg:mt-8 lg:gap-4 lg:[--gutter:max(2.5rem,calc((100vw-1440px)/2+2.5rem))] lg:[--h:clamp(24rem,60svh,38rem)] lg:[--room:56vw] [&::-webkit-scrollbar]:hidden"
+      >
+        {facilities.map((facility, i) => (
+          <FacilityPanel key={facility.id} facility={facility} position={i / last} progress={scrollXProgress} />
+        ))}
+        {/* The way out: fills the rest of the view, so the last room can reach the gutter too. */}
+        <li className="flex w-[calc(100vw-var(--room)-var(--gutter)*2)] min-w-72 shrink-0 flex-col justify-center gap-6 pl-[calc(var(--lean)/2+1.25rem)] lg:pl-[calc(var(--lean)/2+2rem)]">
+          <p className="type-display text-[clamp(1.75rem,3vw,2.75rem)]">Better in person</p>
+          <Button href="#join" className="ml-2 self-start">
+            Plan a visit
+          </Button>
+        </li>
+      </ul>
+
+      <Container className="mt-8">
+        <p className="text-soft">Preview images. To be replaced with photographs of the club.</p>
+      </Container>
     </Section>
   )
 }
