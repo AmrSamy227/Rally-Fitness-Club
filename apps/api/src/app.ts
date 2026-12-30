@@ -40,6 +40,17 @@ import {
   createReceptionRouter,
 } from './modules/reception/reception.router'
 import {
+  createPtAdminRouter,
+  createPtMemberAssignmentRouter,
+  createPtReceptionRouter,
+  createPtRouter,
+} from './modules/pt/pt.router'
+import {
+  createTrainerPortalRouter,
+  createTrainersAdminRouter,
+  createTrainersPublicRouter,
+} from './modules/trainers/trainers.router'
+import {
   createPaymentsAdminRouter,
   createPaymentsRouter,
   createPaymentsWebhookRouter,
@@ -147,8 +158,13 @@ export function createApp(options: CreateAppOptions): Express {
   apiV1.use('/auth', createAuthRouter(prisma, requireAuth))
   apiV1.use('/identity', createIdentityPublicRouter(prisma))
   apiV1.use('/members', createMembersSelfRouter(prisma, requireAuth))
+  apiV1.use('/members', createPtMemberAssignmentRouter(prisma, requireAuth))
+  apiV1.use('/trainers', createTrainersPublicRouter(prisma))
+  apiV1.use('/trainer', createTrainerPortalRouter(prisma, requireAuth))
+  apiV1.use('/personal-training', createPtRouter(prisma, requireAuth))
   apiV1.use('/cards', createCardsRouter(prisma, requireAuth))
   apiV1.use('/reception', createReceptionRouter(prisma, requireAuth))
+  apiV1.use('/reception', createPtReceptionRouter(prisma, requireAuth))
   apiV1.use('/attendance', createAttendanceSelfRouter(prisma, requireAuth))
   apiV1.use(
     '/subscriptions',
@@ -167,6 +183,8 @@ export function createApp(options: CreateAppOptions): Express {
   apiV1.use('/admin', createPaymentsAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createCardsAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createAttendanceAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createTrainersAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createPtAdminRouter(prisma, requireAuth))
 
   if (options.mountTestRoutes) {
     options.mountTestRoutes(apiV1, { requireAuth })
