@@ -76,11 +76,11 @@ export function Membership() {
                       </p>
                       <p className="mt-1 text-xs font-normal text-soft">{p.note}</p>
                       <BrandButton
-                        href="#join"
+                        href={`/memberships/checkout?plan=${encodeURIComponent(plan.id)}&term=${term}m`}
                         variant={plan.suggested ? 'flame' : 'ink'}
                         onClick={(e) => {
                           e.preventDefault()
-                          navigate('#join')
+                          navigate(`/memberships/checkout?plan=${encodeURIComponent(plan.id)}&term=${term}m`)
                         }}
                         className="mt-4 w-full"
                       >
@@ -145,11 +145,11 @@ export function Membership() {
                   ))}
                 </ul>
                 <BrandButton
-                  href="#join"
+                  href={`/memberships/checkout?plan=${encodeURIComponent(plan.id)}&term=${term}m`}
                   variant={plan.suggested ? 'flame' : 'ink'}
                   onClick={(e) => {
                     e.preventDefault()
-                    navigate('#join')
+                    navigate(`/memberships/checkout?plan=${encodeURIComponent(plan.id)}&term=${term}m`)
                   }}
                   className="mt-5 w-full"
                 >

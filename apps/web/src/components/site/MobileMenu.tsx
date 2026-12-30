@@ -9,12 +9,13 @@ import { BrandButton } from '../brand/BrandButton'
 import Grainient from '../brand/Grainient'
 import { Wordmark } from '../brand/Wordmark'
 import { useTransitionNav } from './PageTransition'
+import type { SiteAuthState } from './ProfileMenu'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 
-type Props = { current: string; onClose: (returnFocus?: boolean) => void }
+type Props = { current: string; auth?: SiteAuthState; onClose: (returnFocus?: boolean) => void }
 
-export function MobileMenu({ current, onClose }: Props) {
+export function MobileMenu({ current, auth, onClose }: Props) {
   const navigate = useTransitionNav()
   const panel = useRef<HTMLDivElement>(null)
 
@@ -131,9 +132,34 @@ export function MobileMenu({ current, onClose }: Props) {
       </nav>
 
       <div className="relative z-10 flex shrink-0 flex-col gap-3 px-7 pt-2 pb-8 sm:flex-row sm:gap-5 sm:px-10">
-        <BrandButton href={routes.join} size="lg" variant="flame" onClick={pick(routes.join)} className="sm:flex-1">
-          Join Rally
-        </BrandButton>
+        {auth?.signedIn ? (
+          <>
+            <BrandButton href="/portal" size="lg" variant="flame" onClick={pick('/portal')} className="sm:flex-1">
+              Member Portal
+            </BrandButton>
+            <BrandButton
+              size="lg"
+              variant="line"
+              onClick={() => {
+                document.body.style.overflow = ''
+                onClose(false)
+                void auth.signOut()
+              }}
+              className="sm:flex-1"
+            >
+              Sign Out
+            </BrandButton>
+          </>
+        ) : (
+          <>
+            <BrandButton href={routes.join} size="lg" variant="flame" onClick={pick(routes.join)} className="sm:flex-1">
+              Join Rally
+            </BrandButton>
+            <BrandButton href="/auth/login" size="lg" variant="line" onClick={pick('/auth/login')} className="sm:flex-1">
+              Sign In
+            </BrandButton>
+          </>
+        )}
         <BrandButton href={club.whatsappHref} target="_blank" rel="noreferrer" size="lg" variant="line" className="sm:flex-1">
           <MessageCircle aria-hidden="true" size={20} strokeWidth={2.5} />
           WhatsApp

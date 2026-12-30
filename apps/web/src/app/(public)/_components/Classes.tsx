@@ -20,7 +20,7 @@ export function Classes() {
         sectionId="classes"
         title={
           <>
-            Classes that <span className="type-outline">carry you</span>
+            Find your <span className="type-outline">hour</span>
           </>
         }
         intro="Pick a room, show up on time, and let the coach and group handle the pacing."

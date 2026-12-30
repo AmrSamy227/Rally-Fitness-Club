@@ -1,9 +1,21 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import React, { Suspense, useEffect, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import QRCode from 'qrcode'
+import {
+  Calendar,
+  Check,
+  CheckCircle2,
+  CreditCard,
+  Dumbbell,
+  Minus,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from 'lucide-react'
 import type {
   AttendanceRecordDto,
   AuthMeDto,
@@ -12,21 +24,27 @@ import type {
   PaymentTransactionDto,
   PtSessionDto,
   SubscriptionDto,
+  TrainingMode,
   VisitLedgerEntryDto,
 } from '@rally/shared'
 
+import { BrandButton } from '@/components/brand/BrandButton'
+import { Section } from '@/components/brand/Section'
 import { Wordmark } from '@/components/brand/Wordmark'
-import { Badge, Button, DemoBadge, ErrorState, Skeleton, StatusBadge } from '@/components/ui'
+import { Badge, ErrorState, FormField, Input, Select, Skeleton, StatusBadge } from '@/components/ui'
 import { isApiConfigured } from '@/lib/api'
 import {
   claimProvisionalRemote,
   fetchAuthMe,
   fetchOwnPayments,
   fetchOwnSubscriptions,
+  updateOwnMemberProfile,
 } from '@/lib/api/memberships'
 import { cancelPtBookingRemote, fetchOwnPtBookings, fetchOwnPtPackages } from '@/lib/api/pt'
 import { fetchOwnAttendance, fetchOwnCard, rotateOwnCard } from '@/lib/api/reception'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
+
+type PortalTab = 'overview' | 'card' | 'pt' | 'profile'
 
 type PortalClientProps = {
   authUserId: string
@@ -34,8 +52,14 @@ type PortalClientProps = {
   emailVerified: boolean
 }
 
-export function PortalClient({ authUserId, email, emailVerified }: PortalClientProps) {
+function PortalInner({ email, emailVerified }: PortalClientProps) {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const rawTab = searchParams.get('tab')
+  const initialTab: PortalTab =
+    rawTab === 'card' || rawTab === 'pt' || rawTab === 'profile' ? rawTab : 'overview'
+
+  const [activeTab, setActiveTab] = useState<PortalTab>(initialTab)
   const [me, setMe] = useState<AuthMeDto | null>(null)
   const [subscriptions, setSubscriptions] = useState<SubscriptionDto[]>([])
   const [visitLedger, setVisitLedger] = useState<VisitLedgerEntryDto[]>([])
@@ -52,6 +76,15 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
   const [claimMessage, setClaimMessage] = useState<string | null>(null)
   const [claiming, setClaiming] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [profileFullName, setProfileFullName] = useState('')
+  const [profilePhone, setProfilePhone] = useState('')
+  const [profileTrainingMode, setProfileTrainingMode] = useState<TrainingMode>('INDEPENDENT')
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [profileNotice, setProfileNotice] = useState<{ text: string; ok: boolean } | null>(null)
+
+  useEffect(() => {
+    setActiveTab(initialTab)
+  }, [initialTab])
 
   async function refreshPortal() {
     if (!isApiConfigured()) {
@@ -76,6 +109,9 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
       setMe(authMe)
 
       if (authMe.member) {
+        setProfileFullName(authMe.member.fullName ?? '')
+        setProfilePhone(authMe.member.phone ?? '')
+        setProfileTrainingMode(authMe.member.trainingMode ?? 'INDEPENDENT')
         const [subData, payData, cardData, attData, ptPkgData, ptBookData] = await Promise.all([
           fetchOwnSubscriptions(session.access_token).catch(() => null),
           fetchOwnPayments(session.access_token).catch(() => null),
@@ -90,25 +126,21 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
           setSubscriptions(subData.subscriptions)
           setVisitLedger(subData.visitLedger)
         }
-        if (payData) {
-          setPayments(payData)
-        }
+        if (payData) setPayments(payData)
         if (cardData) {
           setCard(cardData)
           if (cardData.qrPayload) {
             const url = await QRCode.toDataURL(cardData.qrPayload, {
-              width: 192,
+              width: 200,
               margin: 1,
-              color: { dark: '#111111', light: '#ffffff' },
+              color: { dark: '#171717', light: '#ffffff' },
             }).catch(() => null)
             setQrDataUrl(url)
           } else {
             setQrDataUrl(null)
           }
         }
-        if (attData) {
-          setAttendance(attData)
-        }
+        if (attData) setAttendance(attData)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach RALLY API.')
@@ -120,6 +152,11 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
   useEffect(() => {
     void refreshPortal()
   }, [])
+
+  function switchTab(next: PortalTab) {
+    setActiveTab(next)
+    router.replace(next === 'overview' ? '/portal' : `/portal?tab=${next}`, { scroll: false })
+  }
 
   async function handleClaimGuest() {
     setClaiming(true)
@@ -161,9 +198,9 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
         setCard(nextCard)
         if (nextCard.qrPayload) {
           const url = await QRCode.toDataURL(nextCard.qrPayload, {
-            width: 192,
+            width: 200,
             margin: 1,
-            color: { dark: '#111111', light: '#ffffff' },
+            color: { dark: '#171717', light: '#ffffff' },
           }).catch(() => null)
           setQrDataUrl(url)
         }
@@ -184,406 +221,638 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
         data: { session },
       } = await supabase.auth.getSession()
       if (!session?.access_token) return
-      await cancelPtBookingRemote(session.access_token, bookingId, 'Cancelled by member in Portal')
+      await cancelPtBookingRemote(session.access_token, bookingId, 'Cancelled via Member Portal')
       await refreshPortal()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to cancel PT booking.')
+      setError(err instanceof Error ? err.message : 'Unable to cancel session.')
     } finally {
       setCancellingPtId(null)
     }
   }
 
-  async function handleSignOut() {
-    setSigningOut(true)
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault()
+    if (!me?.member) return
+    setSavingProfile(true)
+    setProfileNotice(null)
     try {
       const supabase = createSupabaseBrowserClient()
-      await supabase.auth.signOut()
-      router.replace('/auth/login')
-      router.refresh()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.access_token) {
+        setProfileNotice({ text: 'Please sign in again to save profile changes.', ok: false })
+        return
+      }
+      const updated = await updateOwnMemberProfile(session.access_token, {
+        fullName: profileFullName.trim() || undefined,
+        phone: profilePhone.trim() ? profilePhone.trim() : null,
+        trainingMode: profileTrainingMode,
+      })
+      setMe((prev) => (prev ? { ...prev, member: updated } : prev))
+      setProfileFullName(updated.fullName)
+      setProfilePhone(updated.phone ?? '')
+      setProfileTrainingMode(updated.trainingMode)
+      setProfileNotice({ text: 'Profile updated successfully.', ok: true })
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('rally:profile-updated'))
+      }
+    } catch (err) {
+      setProfileNotice({
+        text: err instanceof Error ? err.message : 'Unable to save profile changes.',
+        ok: false,
+      })
     } finally {
-      setSigningOut(false)
+      setSavingProfile(false)
     }
   }
 
-  return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <header className="border-b border-ink/10 bg-surface">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4 sm:px-6">
-          <Link href="/" className="inline-flex items-center gap-3 text-ink">
-            <Wordmark className="h-6 w-auto text-flame" />
-            <span className="border-l border-ink/20 pl-3 text-xs font-semibold uppercase tracking-widest text-text-secondary">
-              Portal
-            </span>
-          </Link>
+  async function handleSignOut() {
+    setSigningOut(true)
+    const supabase = createSupabaseBrowserClient()
+    await supabase.auth.signOut()
+    router.replace('/')
+    router.refresh()
+  }
 
-          <div className="flex items-center gap-2">
-            {(me?.effectivePermissions.includes('reports:read') ||
-              me?.effectivePermissions.includes('crm:read') ||
-              me?.effectivePermissions.includes('staff:manage')) && (
-              <Button href="/admin" variant="neutral" size="sm">
-                Admin Center
-              </Button>
+  const activeSub = subscriptions.find((s) => s.status === 'ACTIVE') ?? subscriptions[0] ?? null
+  const isStaff = Boolean(me?.staff && me.staff.status === 'ACTIVE')
+
+  const tabs: Array<{ id: PortalTab; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }> = [
+    { id: 'overview', label: 'Membership', icon: Sparkles },
+    { id: 'card', label: 'Digital Pass & Visits', icon: QrCode },
+    { id: 'pt', label: 'PT & Sessions', icon: Dumbbell },
+    { id: 'profile', label: 'Account & Payments', icon: User },
+  ]
+
+  return (
+    <div className="pt-16 lg:pt-[74px]">
+      {/* Flame Hero Banner — Matches RALLY Public Inner Pages */}
+      <Section id="portal-hero" tone="flame" edge="ink" className="pt-10 pb-24 lg:pt-14 lg:pb-28">
+        <div className="relative z-10">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="slant inline-block bg-ink px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-paper">
+                <span className="inline-block skew-x-[18deg]">Member Hub</span>
+              </span>
+              {me?.member?.memberNumber && (
+                <span className="rounded-[3px] border border-ink/30 bg-paper/90 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-ink">
+                  {me.member.memberNumber}
+                </span>
+              )}
+              {emailVerified ? (
+                <Badge tone="success">Verified Account</Badge>
+              ) : (
+                <Badge tone="warning">Email Unverified</Badge>
+              )}
+            </div>
+
+            <h1 className="type-display mt-4 text-[clamp(2.25rem,5vw,3.75rem)] text-ink">
+              Welcome back,{' '}
+              <span className="type-outline">
+                {me?.member?.fullName?.split(' ')[0] ?? me?.staff?.fullName?.split(' ')[0] ?? 'Athlete'}
+              </span>
+            </h1>
+            <p className="mt-2 max-w-2xl text-base text-ink/90">
+              Manage your active RALLY membership, scan into the club with your live digital pass,
+              track attendance, and coordinate your personal training sessions.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            {isStaff && (
+              <BrandButton href="/admin" variant="ink">
+                <ShieldCheck aria-hidden="true" size={16} />
+                Staff / Admin Center
+              </BrandButton>
             )}
-            {me?.effectivePermissions.includes('pt:manage') && (
-              <Button href="/trainer" variant="neutral" size="sm">
-                Trainer Portal
-              </Button>
-            )}
-            {me?.effectivePermissions.includes('reception:checkin') && (
-              <Button href="/reception" variant="primary" size="sm">
-                Reception Desk
-              </Button>
-            )}
-            <Button href="/memberships" variant="neutral" size="sm">
-              Plans
-            </Button>
-            <Button variant="neutral" size="sm" onClick={handleSignOut} loading={signingOut}>
-              Sign out
-            </Button>
+            <BrandButton href="/memberships" variant="ink">
+              Explore Plans
+            </BrandButton>
+            <BrandButton href="/trainers" variant="line">
+              Book PT
+            </BrandButton>
           </div>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
-        <section className="rounded-xl border border-ink/10 bg-surface p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-ink">Member &amp; Identity Portal</h1>
-              <p className="mt-1 text-sm text-text-secondary">
-                Live identity, active memberships, visit balances, and payment history.
-              </p>
-            </div>
-            <StatusBadge status={emailVerified ? 'VERIFIED' : 'PENDING_VERIFICATION'} />
+        {/* RALLY Slanted Section Tabs */}
+        <div role="tablist" aria-label="Member Portal Sections" className="mt-8 flex flex-wrap gap-2">
+          {tabs.map((tab) => {
+            const Icon = tab.icon
+            const selected = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => switchTab(tab.id)}
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[3px] border-2 px-4 py-2 font-display text-xs font-extrabold italic uppercase tracking-wider transition-colors duration-150 ease-run sm:text-sm ${
+                  selected
+                    ? 'border-ink bg-ink text-paper'
+                    : 'border-ink/30 bg-paper/90 text-ink hover:border-ink hover:bg-paper'
+                }`}
+              >
+                <Icon size={16} className={selected ? 'text-flame' : 'text-ink'} />
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+        </div>
+      </Section>
+
+      {/* Operational Portal Workspace on Ink / Paper */}
+      <Section id="portal-body" tone="ink" className="pt-10 pb-20">
+        {error && (
+          <div className="mb-6">
+            <ErrorState title="Portal Sync Notice" description={error} />
           </div>
+        )}
 
-          <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-ink/10 pt-5 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Email</dt>
-              <dd className="mt-1 font-medium text-ink">{email || '—'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Auth User ID</dt>
-              <dd className="mt-1 break-all font-mono text-xs text-text-secondary">{authUserId}</dd>
-            </div>
-          </dl>
-        </section>
+        {claimMessage && (
+          <div className="mb-6 flex items-center gap-2.5 rounded-[3px] border border-flame/40 bg-flame/15 px-4 py-3 text-sm text-paper">
+            <CheckCircle2 aria-hidden="true" size={18} className="shrink-0 text-flame" />
+            <span>{claimMessage}</span>
+          </div>
+        )}
 
-        <section className="rounded-xl border border-ink/10 bg-surface p-6">
-          <h2 className="text-base font-bold text-ink">Backend RBAC &amp; Profile Resolution</h2>
-          <div className="mt-4">
-            {loading ? (
-              <div className="space-y-3">
-                <Skeleton className="h-5 w-48" />
-                <Skeleton className="h-5 w-72" />
-              </div>
-            ) : error ? (
-              <ErrorState title="Could not load API identity" description={error} />
-            ) : me ? (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Roles:</span>
-                  {me.roles.length > 0 ? (
-                    me.roles.map((role) => (
-                      <Badge key={role} tone={role === 'OWNER_SUPER_ADMIN' ? 'flame' : 'ink'}>
-                        {role}
+        {loading ? (
+          <div className="grid gap-6 md:grid-cols-2">
+            <Skeleton className="h-56 w-full" />
+            <Skeleton className="h-56 w-full" />
+          </div>
+        ) : (
+          <>
+            {/* TAB 1: OVERVIEW & MEMBERSHIP */}
+            {activeTab === 'overview' && (
+              <div className="space-y-8">
+                {!me?.member ? (
+                  <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6 sm:p-8">
+                    <h2 className="type-display text-2xl text-ink">Link your club membership</h2>
+                    <p className="mt-2 max-w-2xl text-sm text-soft">
+                      Your account ({email}) is signed in, and no active member profile is linked yet.
+                      If you completed a Guest-First Checkout using this email, claim your membership
+                      below or explore RALLY plans to start.
+                    </p>
+                    <div className="mt-6 flex flex-wrap gap-3">
+                      <BrandButton onClick={() => void handleClaimGuest()} disabled={claiming} variant="flame">
+                        {claiming ? 'Checking…' : 'Claim Guest Membership'}
+                      </BrandButton>
+                      <BrandButton href="/memberships" variant="ink">
+                        View Membership Plans
+                      </BrandButton>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+                    {/* Active Membership Card */}
+                    <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6 sm:p-8">
+                      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+                        <div>
+                          <span className="type-label text-xs uppercase text-flame">Current Plan</span>
+                          <h2 className="type-display mt-1 text-3xl text-ink">
+                            {activeSub ? activeSub.planSnapshot.planName : 'No Active Plan'}
+                          </h2>
+                          {activeSub && (
+                            <p className="mt-1 text-sm text-soft">
+                              {activeSub.planSnapshot.termLabel} · {activeSub.planType}
+                            </p>
+                          )}
+                        </div>
+                        {activeSub && <StatusBadge status={activeSub.status} />}
+                      </div>
+
+                      {activeSub ? (
+                        <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+                          <div>
+                            <dt className="text-xs uppercase text-soft">Starts</dt>
+                            <dd className="mt-1 font-bold text-ink">
+                              {activeSub.startsAt ? new Date(activeSub.startsAt).toLocaleDateString() : '—'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs uppercase text-soft">Renews / Ends</dt>
+                            <dd className="mt-1 font-bold text-ink">
+                              {activeSub.endsAt ? new Date(activeSub.endsAt).toLocaleDateString() : '—'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs uppercase text-soft">Visits Left</dt>
+                            <dd className="mt-1 font-bold text-ink">
+                              {activeSub.visitBalance !== null ? activeSub.visitBalance.visitsRemaining : 'Unlimited'}
+                            </dd>
+                          </div>
+                        </dl>
+                      ) : (
+                        <p className="mt-4 text-sm text-soft">
+                          Pick Pace, Stride, Sprint, or a short-term pass to activate full club access.
+                        </p>
+                      )}
+
+                      <div className="mt-6 flex flex-wrap gap-3 border-t border-line pt-5">
+                        <BrandButton onClick={() => switchTab('card')} variant="flame">
+                          <QrCode aria-hidden="true" size={16} />
+                          Open Digital Pass
+                        </BrandButton>
+                        <BrandButton href="/memberships" variant="ink">
+                          Manage / Upgrade Plan
+                        </BrandButton>
+                      </div>
+                    </div>
+
+                    {/* Quick Snapshot: Digital Pass + PT */}
+                    <div className="space-y-4">
+                      <div className="rounded-[3px] border border-paper/15 bg-graphite-card p-6">
+                        <div className="flex items-center justify-between">
+                          <span className="type-label text-xs uppercase text-flame">Club Check-In</span>
+                          <CreditCard aria-hidden="true" size={18} className="text-flame" />
+                        </div>
+                        <p className="type-display mt-2 text-xl text-paper">
+                          {card ? 'Digital Pass Ready' : 'Pass Pending Activation'}
+                        </p>
+                        <p className="mt-1 text-xs text-paper/70">
+                          {attendance.length} recorded visit{attendance.length === 1 ? '' : 's'} in your history.
+                        </p>
+                        <BrandButton onClick={() => switchTab('card')} variant="line" className="mt-4 w-full">
+                          View QR &amp; Barcode
+                        </BrandButton>
+                      </div>
+
+                      <div className="rounded-[3px] border border-paper/15 bg-graphite-card p-6">
+                        <div className="flex items-center justify-between">
+                          <span className="type-label text-xs uppercase text-flame">Personal Training</span>
+                          <Dumbbell aria-hidden="true" size={18} className="text-flame" />
+                        </div>
+                        <p className="type-display mt-2 text-xl text-paper">
+                          {ptPackages.reduce((acc, p) => acc + p.sessionsRemaining, 0)} Sessions Available
+                        </p>
+                        <p className="mt-1 text-xs text-paper/70">
+                          {ptBookings.filter((b) => b.status === 'CONFIRMED' || b.status === 'PENDING').length} upcoming
+                          booking(s).
+                        </p>
+                        <BrandButton onClick={() => switchTab('pt')} variant="line" className="mt-4 w-full">
+                          Manage PT Sessions
+                        </BrandButton>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeSub && activeSub.planSnapshot.entitlements && activeSub.planSnapshot.entitlements.length > 0 && (
+                  <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6 sm:p-8">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-4">
+                      <div>
+                        <span className="type-label text-xs uppercase text-flame">Plan Privileges</span>
+                        <h3 className="type-display mt-1 text-2xl text-ink">Included Benefits &amp; Entitlements</h3>
+                      </div>
+                      <Badge tone="neutral">
+                        {activeSub.planSnapshot.entitlements.filter((e) => e.isIncluded).length} of{' '}
+                        {activeSub.planSnapshot.entitlements.length} included
                       </Badge>
-                    ))
-                  ) : (
-                    <Badge tone="neutral">No profiles linked yet</Badge>
-                  )}
-                </div>
-
-                {!me.member && emailVerified && (
-                  <div className="rounded-lg border border-info/25 bg-info-bg p-4 text-sm">
-                    <p className="font-medium text-ink">Purchased a membership or pass as a guest?</p>
-                    <p className="mt-1 text-xs text-text-secondary">
-                      Link any provisional guest profile matching your verified email address.
-                    </p>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="mt-3"
-                      loading={claiming}
-                      onClick={handleClaimGuest}
-                    >
-                      Claim Guest Membership
-                    </Button>
-                    {claimMessage && <p className="mt-2 text-xs text-ink">{claimMessage}</p>}
+                    </div>
+                    <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {activeSub.planSnapshot.entitlements.map((ent) => (
+                        <li
+                          key={ent.benefitCode}
+                          className={`flex items-start justify-between gap-3 rounded-[3px] border p-3.5 text-sm ${
+                            ent.isIncluded ? 'border-ink/20 bg-canvas' : 'border-line bg-paper opacity-65'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2">
+                            {ent.isIncluded ? (
+                              <Check aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-flame" />
+                            ) : (
+                              <Minus aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-soft" />
+                            )}
+                            <span className="font-semibold text-ink">{ent.benefitName}</span>
+                          </div>
+                          {ent.valueLabel && (
+                            <span className="shrink-0 text-xs font-bold uppercase text-soft">{ent.valueLabel}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
-                {me.member && (
-                  <div className="rounded-lg border border-ink/10 bg-canvas p-4 text-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-ink">Member Profile</span>
-                      <StatusBadge status={me.member.identityStatus} />
-                    </div>
-                    <p className="mt-1 text-text-secondary">
-                      {me.member.fullName} &bull;{' '}
-                      <span className="font-mono text-xs">{me.member.memberNumber}</span>
-                    </p>
-                  </div>
-                )}
-
-                {me.staff && (
-                  <div className="rounded-lg border border-ink/10 bg-canvas p-4 text-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-ink">Staff Profile</span>
-                      <StatusBadge status={me.staff.status} />
-                    </div>
-                    <p className="mt-1 text-text-secondary">{me.staff.fullName}</p>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {me.effectivePermissions.map((perm) => (
-                        <Badge key={perm} tone="neutral">
-                          {perm}
-                        </Badge>
+                {visitLedger.length > 0 && (
+                  <div className="rounded-[3px] border border-paper/15 bg-graphite-card p-6">
+                    <h3 className="type-display text-lg text-paper">Visit Balance Ledger</h3>
+                    <div className="mt-3 divide-y divide-paper/10 text-sm">
+                      {visitLedger.slice(0, 6).map((entry) => (
+                        <div key={entry.id} className="flex items-center justify-between py-2.5">
+                          <div>
+                            <span className="font-semibold text-paper">{entry.entryType}</span>
+                            {entry.reason && <p className="text-xs text-paper/65">{entry.reason}</p>}
+                          </div>
+                          <div className="text-right">
+                            <span className={entry.delta >= 0 ? 'font-bold text-flame' : 'font-bold text-paper'}>
+                              {entry.delta > 0 ? `+${entry.delta}` : entry.delta}
+                            </span>
+                            <p className="text-xs text-paper/60">Bal: {entry.balanceAfter}</p>
+                          </div>
+                        </div>
                       ))}
                     </div>
                   </div>
                 )}
               </div>
-            ) : null}
-          </div>
-        </section>
+            )}
 
-        {me?.member && (
-          <>
-            <section className="rounded-xl border border-ink/10 bg-surface p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-ink">Digital Membership Card</h2>
-                  <p className="mt-1 text-xs text-text-secondary">
-                    Opaque rotating QR &amp; barcode for front-desk check-in. Zero personal data is embedded in the code.
-                  </p>
-                </div>
-                {card && (
-                  <div className="flex items-center gap-2">
-                    <StatusBadge status={card.status} />
-                    <Button
-                      variant="neutral"
-                      size="sm"
-                      loading={rotatingCard}
-                      onClick={handleRotateCard}
-                    >
-                      Rotate QR
-                    </Button>
+            {/* TAB 2: DIGITAL PASS & ATTENDANCE */}
+            {activeTab === 'card' && (
+              <div className="grid gap-8 lg:grid-cols-[400px_1fr]">
+                {/* Authentic RALLY Digital Member Card */}
+                <div className="relative overflow-hidden rounded-[6px] border-2 border-flame bg-ink p-6 text-paper shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-paper/15 pb-4">
+                    <Wordmark className="h-5 w-auto text-paper" />
+                    <span className="slant bg-flame px-2.5 py-0.5 text-[11px] font-black uppercase text-ink">
+                      <span className="inline-block skew-x-[18deg]">
+                        {card?.status ?? 'INACTIVE'}
+                      </span>
+                    </span>
                   </div>
-                )}
-              </div>
 
-              {card ? (
-                <div className="mt-4 flex flex-col gap-4 rounded-lg border border-ink/10 bg-canvas p-4 sm:flex-row sm:items-center">
-                  {qrDataUrl ? (
-                    <img
-                      src={qrDataUrl}
-                      alt="Member QR check-in code"
-                      className="h-36 w-36 shrink-0 rounded border border-ink/10 bg-white p-1.5"
-                    />
-                  ) : (
-                    <div className="flex h-36 w-36 shrink-0 items-center justify-center rounded border border-ink/10 bg-white text-xs text-text-muted">
-                      {card.status === 'REVOKED' ? 'Card Revoked' : 'QR Unavailable'}
-                    </div>
-                  )}
-                  <dl className="grid flex-1 grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Member</dt>
-                      <dd className="mt-0.5 font-semibold text-ink">{card.memberName}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Member ID</dt>
-                      <dd className="mt-0.5 font-mono text-xs text-ink">{card.memberNumber}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Barcode</dt>
-                      <dd className="mt-0.5 font-mono text-xs text-ink">{card.barcodeValue}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Issued</dt>
-                      <dd className="mt-0.5 text-xs text-text-secondary">
-                        {new Date(card.issuedAt).toLocaleString()}
-                      </dd>
-                    </div>
-                    {card.revokedReason && (
-                      <div className="sm:col-span-2">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Revocation Note</dt>
-                        <dd className="mt-0.5 text-xs text-danger">{card.revokedReason}</dd>
+                  <div className="mt-5">
+                    <p className="text-xs uppercase tracking-wider text-paper/60">Member</p>
+                    <p className="type-display mt-0.5 text-xl text-paper">
+                      {me?.member?.fullName ?? 'RALLY Member'}
+                    </p>
+                    <p className="mt-1 font-mono text-xs text-flame">
+                      {me?.member?.memberNumber ?? 'Pending ID'}
+                    </p>
+                  </div>
+
+                  <div className="mt-6 flex flex-col items-center rounded-[4px] bg-paper p-5 text-ink">
+                    {qrDataUrl ? (
+                      <img src={qrDataUrl} alt="RALLY Digital Check-In QR Code" className="size-44" />
+                    ) : card?.status === 'ACTIVE' ? (
+                      <div className="flex size-44 flex-col items-center justify-center border border-dashed border-ink/30 px-3 text-center text-xs text-soft">
+                        <QrCode aria-hidden="true" size={28} className="mb-2 text-flame" />
+                        Tap <strong>Rotate QR</strong> below to display a fresh live QR code.
+                      </div>
+                    ) : (
+                      <div className="flex size-44 items-center justify-center border border-dashed border-ink/30 text-center text-xs text-soft">
+                        Activate a membership to generate your live QR pass.
                       </div>
                     )}
+                    {card?.barcodeValue && (
+                      <p className="mt-3 font-mono text-xs font-bold tracking-[0.2em] text-ink">
+                        {card.barcodeValue}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between gap-3">
+                    <span className="text-xs text-paper/65">
+                      Show at reception scanner
+                    </span>
+                    <button
+                      type="button"
+                      disabled={rotatingCard || !card}
+                      onClick={() => void handleRotateCard()}
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-flame hover:underline disabled:opacity-50"
+                    >
+                      <RefreshCw aria-hidden="true" size={14} className={rotatingCard ? 'animate-spin' : ''} />
+                      Rotate QR
+                    </button>
+                  </div>
+                </div>
+
+                {/* Attendance History */}
+                <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6 sm:p-8">
+                  <h2 className="type-display text-2xl text-ink">Attendance History</h2>
+                  <p className="mt-1 text-sm text-soft">
+                    Recent check-ins recorded at RALLY reception and access points.
+                  </p>
+                  {attendance.length === 0 ? (
+                    <p className="mt-6 text-sm text-soft">No club check-ins recorded yet.</p>
+                  ) : (
+                    <div className="mt-5 overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-line text-xs uppercase text-soft">
+                            <th className="py-2 pr-4">Date</th>
+                            <th className="py-2 pr-4">Branch / Point</th>
+                            <th className="py-2">Method</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line">
+                          {attendance.map((rec) => (
+                            <tr key={rec.id}>
+                              <td className="py-3 pr-4 font-semibold text-ink">
+                                {new Date(rec.checkedInAt).toLocaleString()}
+                              </td>
+                              <td className="py-3 pr-4 text-soft">
+                                {rec.branchName} · {rec.accessPointName}
+                              </td>
+                              <td className="py-3">
+                                <Badge tone="neutral">{rec.credentialType}</Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: PT & SESSIONS */}
+            {activeTab === 'pt' && (
+              <div className="space-y-6">
+                <div className="grid gap-6 md:grid-cols-2">
+                  <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6">
+                    <h2 className="type-display text-2xl text-ink">My PT Packages</h2>
+                    {ptPackages.length === 0 ? (
+                      <div className="mt-4">
+                        <p className="text-sm text-soft">No personal training packages assigned yet.</p>
+                        <BrandButton href="/trainers" variant="flame" className="mt-4">
+                          Meet RALLY Coaches
+                        </BrandButton>
+                      </div>
+                    ) : (
+                      <div className="mt-4 space-y-3">
+                        {ptPackages.map((pkg) => (
+                          <div key={pkg.id} className="rounded-[3px] border border-line p-4">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-ink">{pkg.planName}</span>
+                              <StatusBadge status={pkg.status} />
+                            </div>
+                            <p className="mt-1 text-xs text-soft">
+                              {pkg.sessionsRemaining} of {pkg.sessionsTotal} sessions remaining
+                              {pkg.assignedTrainerName ? ` · Coach ${pkg.assignedTrainerName}` : ''}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6">
+                    <h2 className="type-display text-2xl text-ink">PT Sessions</h2>
+                    {ptBookings.length === 0 ? (
+                      <p className="mt-4 text-sm text-soft">No scheduled PT sessions yet.</p>
+                    ) : (
+                      <div className="mt-4 space-y-3">
+                        {ptBookings.map((session) => (
+                          <div key={session.id} className="rounded-[3px] border border-line p-4">
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <p className="flex items-center gap-1.5 font-bold text-ink">
+                                  <Calendar aria-hidden="true" size={14} className="text-flame" />
+                                  {new Date(session.scheduledStart).toLocaleString()}
+                                </p>
+                                <p className="mt-1 text-xs text-soft">
+                                  Coach {session.trainerName} · {session.branchName}
+                                </p>
+                              </div>
+                              <StatusBadge status={session.status} />
+                            </div>
+                            {(session.status === 'CONFIRMED' || session.status === 'PENDING') && (
+                              <button
+                                type="button"
+                                disabled={cancellingPtId === session.id}
+                                onClick={() => void handleCancelPt(session.id)}
+                                className="mt-3 cursor-pointer text-xs font-bold uppercase tracking-wider text-danger hover:underline disabled:opacity-50"
+                              >
+                                {cancellingPtId === session.id ? 'Cancelling…' : 'Cancel Session'}
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: ACCOUNT & PAYMENTS */}
+            {activeTab === 'profile' && (
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6 sm:p-8">
+                  <h2 className="type-display text-2xl text-ink">Account Identity</h2>
+                  <dl className="mt-5 grid gap-3 text-sm">
+                    <div className="flex justify-between border-b border-line py-2">
+                      <dt className="text-soft">Email</dt>
+                      <dd className="font-semibold text-ink">{email}</dd>
+                    </div>
+                    <div className="flex justify-between border-b border-line py-2">
+                      <dt className="text-soft">Full Name</dt>
+                      <dd className="font-semibold text-ink">
+                        {me?.member?.fullName ?? me?.staff?.fullName ?? '—'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between border-b border-line py-2">
+                      <dt className="text-soft">Membership ID</dt>
+                      <dd className="font-mono font-semibold text-ink">
+                        {me?.member?.memberNumber ?? '—'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between py-2">
+                      <dt className="text-soft">Phone</dt>
+                      <dd className="font-semibold text-ink">{me?.member?.phone ?? '—'}</dd>
+                    </div>
                   </dl>
-                </div>
-              ) : (
-                <p className="mt-4 text-sm text-text-secondary">Digital card will appear once your profile is active.</p>
-              )}
-            </section>
+                  <div className="mt-6 flex flex-wrap gap-3">
+                    <BrandButton href="/auth/set-password" variant="ink">
+                      Update Password
+                    </BrandButton>
+                    <BrandButton onClick={() => void handleSignOut()} disabled={signingOut} variant="line">
+                      {signingOut ? 'Signing Out…' : 'Sign Out'}
+                    </BrandButton>
+                  </div>
 
-            <section className="rounded-xl border border-ink/10 bg-surface p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-ink">Subscriptions &amp; Access Passes</h2>
-                <Button href="/memberships" variant="neutral" size="sm">
-                  Add / Upgrade Plan
-                </Button>
-              </div>
-              {subscriptions.length === 0 ? (
-                <p className="mt-4 text-sm text-text-secondary">No subscriptions or access passes yet.</p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {subscriptions.map((sub) => (
-                    <div key={sub.id} className="rounded-lg border border-ink/10 bg-canvas p-4 text-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-ink">{sub.planSnapshot.planName}</span>
-                          <Badge tone="neutral">{sub.planType.replace('_', ' ')}</Badge>
-                          {sub.planSnapshot.isDemo && <DemoBadge label="DEMO" />}
-                        </div>
-                        <StatusBadge status={sub.status} />
-                      </div>
-                      <p className="mt-1 text-xs text-text-secondary">
-                        Term: {sub.planSnapshot.termLabel} &bull; Paid: EGP {sub.pricePaidEgp}
-                        {sub.endsAt ? ` • Ends: ${new Date(sub.endsAt).toLocaleDateString()}` : ''}
-                      </p>
-                      {sub.visitBalance && (
-                        <p className="mt-2 text-xs font-semibold text-ink">
-                          Visits remaining: {sub.visitBalance.visitsRemaining} / {sub.visitBalance.visitsTotal}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {visitLedger.length > 0 && (
-                <div className="mt-5 border-t border-ink/10 pt-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-text-muted">Recent Visit Ledger</h3>
-                  <ul className="mt-2 space-y-1.5 text-xs">
-                    {visitLedger.slice(0, 10).map((entry) => (
-                      <li key={entry.id} className="flex items-center justify-between text-text-secondary">
-                        <span>
-                          {entry.entryType} ({entry.delta > 0 ? `+${entry.delta}` : entry.delta}) — {entry.reason}
-                        </span>
-                        <span className="font-mono font-semibold text-ink">bal: {entry.balanceAfter}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-ink/10 bg-surface p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-ink">Personal Training &amp; Sessions</h2>
-                <Button href="/trainers" variant="neutral" size="sm">
-                  Browse Coaches
-                </Button>
-              </div>
-              {ptPackages.length === 0 ? (
-                <p className="mt-4 text-sm text-text-secondary">No PT packages allocated yet.</p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {ptPackages.map((pkg) => (
-                    <div key={pkg.id} className="rounded-lg border border-ink/10 bg-canvas p-4 text-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-ink">{pkg.planName}</span>
-                        <StatusBadge status={pkg.status} />
-                      </div>
-                      <p className="mt-1 text-xs text-text-secondary">
-                        Sessions remaining: {pkg.sessionsRemaining} / {pkg.sessionsTotal}
-                        {pkg.assignedTrainerName ? ` • Coach: ${pkg.assignedTrainerName}` : ''}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {ptBookings.length > 0 && (
-                <div className="mt-4 space-y-2.5 border-t border-ink/10 pt-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-text-muted">PT Bookings</h3>
-                  {ptBookings.map((b) => (
-                    <div
-                      key={b.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 bg-canvas p-3 text-sm"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-ink">{b.trainerName ?? 'Coach'}</span>
-                          <StatusBadge status={b.status} />
-                        </div>
-                        <p className="mt-0.5 text-xs text-text-secondary">
-                          {new Date(b.scheduledStart).toLocaleString()} &bull; {b.branchName ?? 'Branch'}
-                        </p>
-                      </div>
-                      {(b.status === 'CONFIRMED' || b.status === 'PENDING') && (
-                        <Button
-                          variant="neutral"
-                          size="sm"
-                          loading={cancellingPtId === b.id}
-                          onClick={() => handleCancelPt(b.id)}
+                  {me?.member && (
+                    <form onSubmit={(e) => void handleSaveProfile(e)} className="mt-8 space-y-4 border-t border-line pt-6">
+                      <h3 className="type-display text-lg text-ink">Edit Member Details</h3>
+                      {profileNotice && (
+                        <p
+                          role="status"
+                          className={`rounded-[3px] border px-3 py-2 text-xs font-semibold ${
+                            profileNotice.ok
+                              ? 'border-success/30 bg-success-bg text-success'
+                              : 'border-danger/30 bg-danger-bg text-danger'
+                          }`}
                         >
-                          Cancel
-                        </Button>
+                          {profileNotice.text}
+                        </p>
                       )}
-                    </div>
-                  ))}
+                      <FormField label="Full Name" htmlFor="portal-full-name" required>
+                        <Input
+                          id="portal-full-name"
+                          value={profileFullName}
+                          onChange={(e) => setProfileFullName(e.target.value)}
+                          required
+                          minLength={2}
+                          maxLength={120}
+                        />
+                      </FormField>
+                      <FormField label="Phone" htmlFor="portal-phone" hint="Egyptian mobile (e.g. 010 1234 5678)">
+                        <Input
+                          id="portal-phone"
+                          type="tel"
+                          value={profilePhone}
+                          onChange={(e) => setProfilePhone(e.target.value)}
+                          placeholder="010 1234 5678"
+                        />
+                      </FormField>
+                      <FormField label="Training Mode" htmlFor="portal-training-mode">
+                        <Select
+                          id="portal-training-mode"
+                          value={profileTrainingMode}
+                          onChange={(e) => setProfileTrainingMode(e.target.value as TrainingMode)}
+                        >
+                          <option value="INDEPENDENT">Independent Training</option>
+                          <option value="WITH_TRAINER">With Personal Trainer</option>
+                        </Select>
+                      </FormField>
+                      <BrandButton type="submit" variant="flame" disabled={savingProfile}>
+                        {savingProfile ? 'Saving…' : 'Save Changes'}
+                      </BrandButton>
+                    </form>
+                  )}
                 </div>
-              )}
-            </section>
 
-            <section className="rounded-xl border border-ink/10 bg-surface p-6">
-              <h2 className="text-base font-bold text-ink">Recent Attendance</h2>
-              {attendance.length === 0 ? (
-                <p className="mt-4 text-sm text-text-secondary">No check-ins recorded yet.</p>
-              ) : (
-                <div className="mt-4 space-y-2.5">
-                  {attendance.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 bg-canvas p-3 text-sm"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-ink">{rec.branchName ?? 'RALLY Branch'}</span>
-                          <Badge tone="neutral">{rec.credentialType}</Badge>
-                          {rec.isCorrected && <Badge tone="warning">Corrected</Badge>}
+                <div className="tone-paper rounded-[3px] border-2 border-fg bg-paper p-6 sm:p-8">
+                  <h2 className="type-display text-2xl text-ink">Payment History</h2>
+                  {payments.length === 0 ? (
+                    <p className="mt-4 text-sm text-soft">No payment transactions recorded yet.</p>
+                  ) : (
+                    <div className="mt-4 divide-y divide-line text-sm">
+                      {payments.map((pay) => (
+                        <div key={pay.id} className="flex items-center justify-between py-3">
+                          <div>
+                            <p className="font-bold text-ink">
+                              EGP {Number(pay.amountEgp).toLocaleString()}
+                            </p>
+                            <p className="text-xs text-soft">
+                              {pay.provider} · {new Date(pay.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <StatusBadge status={pay.status} />
                         </div>
-                        <p className="mt-0.5 text-xs text-text-secondary">
-                          {rec.accessPointName ?? 'Front Desk'} &bull; In: {new Date(rec.checkedInAt).toLocaleString()}
-                          {rec.checkedOutAt ? ` • Out: ${new Date(rec.checkedOutAt).toLocaleString()}` : ' • Open session'}
-                        </p>
-                      </div>
-                      <StatusBadge status={rec.checkedOutAt ? 'COMPLETED' : 'ACTIVE'} />
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-ink/10 bg-surface p-6">
-              <h2 className="text-base font-bold text-ink">Payment History</h2>
-              {payments.length === 0 ? (
-                <p className="mt-4 text-sm text-text-secondary">No payments recorded yet.</p>
-              ) : (
-                <div className="mt-4 space-y-2.5">
-                  {payments.map((pay) => (
-                    <div
-                      key={pay.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 bg-canvas p-3 text-sm"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <code className="font-mono text-xs font-semibold text-ink">{pay.reference}</code>
-                          {pay.isSimulated && <DemoBadge label="DEMO" />}
-                        </div>
-                        <p className="mt-0.5 text-xs text-text-secondary">
-                          {pay.provider} &bull; {pay.method} &bull; EGP {pay.amountEgp}
-                        </p>
-                      </div>
-                      <StatusBadge status={pay.status} />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+              </div>
+            )}
           </>
         )}
-      </main>
+      </Section>
     </div>
+  )
+}
+
+export function PortalClient(props: PortalClientProps) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-ink pt-24" />}>
+      <PortalInner {...props} />
+    </Suspense>
   )
 }

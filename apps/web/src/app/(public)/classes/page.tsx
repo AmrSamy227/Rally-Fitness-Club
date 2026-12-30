@@ -1,11 +1,26 @@
-import React from 'react'
-import { MigrationRouteStub } from '../_components/MigrationRouteStub'
+'use client'
+
+import React, { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+
+import Classes from '@/legacy/wPhq3EmxZ6Q4qG1Ynjt8ds.screen'
+
+function ClassesContent() {
+  const params = useSearchParams()
+  return (
+    <Classes
+      classType={params.get('type') ?? ''}
+      category={params.get('category') ?? ''}
+      level={params.get('level') ?? ''}
+      openClass={params.get('slot') ?? ''}
+    />
+  )
+}
 
 export default function ClassesPage() {
   return (
-    <MigrationRouteStub
-      title="Classes & Timetable"
-      description="Weekly group class schedule, intensities, and studio formats (HIIT, Cycling, Strength, Yoga, Mobility, Functional)."
-    />
+    <Suspense fallback={<div className="min-h-screen bg-ink" />}>
+      <ClassesContent />
+    </Suspense>
   )
 }

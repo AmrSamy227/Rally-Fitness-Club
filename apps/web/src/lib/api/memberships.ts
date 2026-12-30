@@ -10,6 +10,7 @@ import type {
   PublicBranchDto,
   SubscriptionCheckoutInput,
   SubscriptionDto,
+  UpdateOwnMemberProfileInput,
   VisitLedgerEntryDto,
 } from '@rally/shared'
 
@@ -194,6 +195,21 @@ export async function pollPaymentStatusRemote(params: {
   const res = await apiFetch<PaymentTransactionDto>(`/payments/${params.paymentId}/status`, {
     baseUrl,
     headers,
+  })
+  return res.data
+}
+
+export async function updateOwnMemberProfile(
+  accessToken: string,
+  input: UpdateOwnMemberProfileInput,
+) {
+  const baseUrl = resolveApiV1Base()
+  if (!baseUrl) throw new Error('API URL is not configured.')
+  const res = await apiFetch<MemberProfileDto>('/members/me', {
+    baseUrl,
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: input,
   })
   return res.data
 }

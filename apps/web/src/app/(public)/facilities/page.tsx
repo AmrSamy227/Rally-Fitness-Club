@@ -1,11 +1,9 @@
+'use client'
+
 import React from 'react'
-import { MigrationRouteStub } from '../_components/MigrationRouteStub'
+
+import Facilities from '@/legacy/n83dV9fnfLgq2croktnEW8.screen'
 
 export default function FacilitiesPage() {
-  return (
-    <MigrationRouteStub
-      title="Facilities & Amenities"
-      description="Strength floor, cardio deck, functional turf, cycling room, yoga studio, sauna, and locker rooms."
-    />
-  )
+  return <Facilities />
 }

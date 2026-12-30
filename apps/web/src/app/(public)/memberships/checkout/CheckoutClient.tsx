@@ -433,7 +433,7 @@ export function CheckoutClient() {
               <div className="space-y-4 border-t border-ink/10 pt-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-ink">Guest Details</h2>
-                  <Badge tone="neutral">Correction A Protected</Badge>
+                  <Badge tone="neutral">Guest-First Checkout</Badge>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <FormField label="Full name" htmlFor="guest-name" required>

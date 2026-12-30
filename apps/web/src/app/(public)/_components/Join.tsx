@@ -42,6 +42,20 @@ export function Join() {
 
     setErrors({})
     const normalized = normalizeEgyptianMobile(parsed.data.phone) ?? parsed.data.phone
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '')
+    if (apiUrl) {
+      void fetch(`${apiUrl}/leads/public`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: parsed.data.fullName,
+          phone: normalized,
+          source: 'WEBSITE',
+          interestedService: goal,
+          notes: `Preferred location: ${locationSlug}`,
+        }),
+      }).catch(() => undefined)
+    }
     setSubmitted({ name: parsed.data.fullName, phone: normalized })
     setFullName('')
     setPhone('')
@@ -79,7 +93,7 @@ export function Join() {
                 <div>
                   <h4 className="font-bold">Inquiry validated locally</h4>
                   <p className="mt-1 text-sm opacity-90">
-                    Thanks, <strong>{submitted.name}</strong>. Normalized mobile: <strong>{submitted.phone}</strong>. Live CRM submission is scheduled for Phase 02.
+                    Thanks, <strong>{submitted.name}</strong>. Normalized mobile: <strong>{submitted.phone}</strong>. Our team will reach out shortly.
                   </p>
                   <button
                     type="button"

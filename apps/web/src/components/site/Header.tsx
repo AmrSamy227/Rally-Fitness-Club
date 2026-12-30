@@ -11,11 +11,13 @@ import { Wordmark } from '../brand/Wordmark'
 import { ClubMenu } from './ClubMenu'
 import { MobileMenu } from './MobileMenu'
 import { useTransitionNav } from './PageTransition'
+import { ProfileMenu, useSiteAuth } from './ProfileMenu'
 
 export function Header() {
   const pathname = usePathname()
   const isHome = pathname === '/'
   const navigate = useTransitionNav()
+  const auth = useSiteAuth()
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -90,17 +92,7 @@ export function Header() {
           </nav>
 
           <div className="flex shrink-0 items-center gap-4">
-            <BrandButton
-              href={routes.join}
-              variant={atTop ? 'ink' : 'flame'}
-              onClick={(e) => {
-                e.preventDefault()
-                navigate(routes.join)
-              }}
-              className="hidden md:inline-flex"
-            >
-              Join Rally
-            </BrandButton>
+            <ProfileMenu auth={auth} atTop={atTop} />
             <BrandButton
               ref={toggle}
               variant={atTop ? 'ink' : 'flame'}
@@ -120,7 +112,7 @@ export function Header() {
           className={`absolute inset-x-0 bottom-0 h-[3px] origin-left bg-flame transition-opacity duration-200 ease-run ${atTop ? 'opacity-0' : 'opacity-100'}`}
         />
       </header>
-      <AnimatePresence>{open && <MobileMenu current={current} onClose={close} />}</AnimatePresence>
+      <AnimatePresence>{open && <MobileMenu current={current} auth={auth} onClose={close} />}</AnimatePresence>
     </>
   )
 }

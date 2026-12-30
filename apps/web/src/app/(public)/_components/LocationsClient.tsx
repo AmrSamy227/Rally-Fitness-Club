@@ -329,7 +329,7 @@ export function LocationsClient() {
           sectionId="compare-locations"
           title={
             <>
-              Compare two <span className="type-outline">locations</span>
+              Compare two <span className="type-outline">clubs</span>
             </>
           }
           intro="Services and recovery suites vary by site. Compare any two RALLY locations side by side."
