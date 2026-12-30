@@ -345,6 +345,36 @@ export async function runSeed(prisma: PrismaClient) {
 
   const catalogCounts = await seedMembershipCatalog(prisma)
 
+  // 7. Seed default access points per operational branch (idempotent, preserves admin edits)
+  const activeBranches = await prisma.branch.findMany({ where: { isActive: true } })
+  for (const branch of activeBranches) {
+    const defaultGates = [
+      {
+        code: 'front-desk-gate',
+        name: 'Front Desk Main Gate',
+        requiredEntitlementCode: null,
+      },
+      {
+        code: 'recovery-zone-gate',
+        name: 'Recovery & Sauna Zone',
+        requiredEntitlementCode: 'sauna-access',
+      },
+    ]
+    for (const gate of defaultGates) {
+      await prisma.accessPoint.upsert({
+        where: { branchId_code: { branchId: branch.id, code: gate.code } },
+        create: {
+          branchId: branch.id,
+          code: gate.code,
+          name: gate.name,
+          requiredEntitlementCode: gate.requiredEntitlementCode,
+          isActive: true,
+        },
+        update: {},
+      })
+    }
+  }
+
   return {
     branches: await prisma.branch.count(),
     marketingLocations: await prisma.marketingLocation.count(),
@@ -352,6 +382,7 @@ export async function runSeed(prisma: PrismaClient) {
     permissions: await prisma.permission.count(),
     rolePermissions: await prisma.rolePermission.count(),
     siteSettings: await prisma.siteSetting.count(),
+    accessPoints: await prisma.accessPoint.count(),
     ...catalogCounts,
   }
 }
