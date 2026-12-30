@@ -15,8 +15,10 @@ import { AppError, createErrorHandler } from './middleware/errors'
 import { createHttpLogger } from './middleware/httpLogger'
 import { notFoundHandler } from './middleware/notFound'
 import { requestIdMiddleware } from './middleware/requestId'
+import { createAdminOperationsRouter } from './modules/admin/admin.router'
 import { createBranchesRouter } from './modules/branches/branches.router'
 import { createCardsAdminRouter, createCardsRouter } from './modules/cards/cards.router'
+import { createCrmAdminRouter, createPublicLeadsRouter } from './modules/crm/crm.router'
 import {
   createCatalogAdminRouter,
   createPublicAddonsRouter,
@@ -151,6 +153,7 @@ export function createApp(options: CreateAppOptions): Express {
   const apiV1 = Router()
   apiV1.use('/health', createHealthRouter(prisma))
   apiV1.use('/branches', createBranchesRouter(prisma))
+  apiV1.use('/leads', createPublicLeadsRouter(prisma))
   apiV1.use('/marketing-locations', createMarketingLocationsRouter(prisma))
   apiV1.use('/membership-plans', createPublicPlansRouter(prisma))
   apiV1.use('/addons', createPublicAddonsRouter(prisma))
@@ -185,6 +188,8 @@ export function createApp(options: CreateAppOptions): Express {
   apiV1.use('/admin', createAttendanceAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createTrainersAdminRouter(prisma, requireAuth))
   apiV1.use('/admin', createPtAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createCrmAdminRouter(prisma, requireAuth))
+  apiV1.use('/admin', createAdminOperationsRouter(prisma, requireAuth))
 
   if (options.mountTestRoutes) {
     options.mountTestRoutes(apiV1, { requireAuth })
