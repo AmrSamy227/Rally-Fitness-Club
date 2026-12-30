@@ -55,12 +55,11 @@ flowchart LR
 
 ---
 
-## Phase 04 — Membership Engine & Payment Architecture (D4, D5, Correction D)
-- **Scope**: Configurable `benefits`, `membership_plans` (`TIME_BASED` & `VISIT_BASED`), `plan_entitlements`, `subscriptions`, `member_addons`, `subscription_history`, `visit_balances`, immutable `visit_ledger`, `promotions`; **separate time-based vs visit-based upgrade rules** & next-renewal downgrade (driven by `site_settings`). Payment module with **exclusive-arc FKs** (`subscription_id`, `pt_package_id`, `order_id`, `addon_purchase_id`), `PaymentProvider` interface, `MockSandboxProvider` (default), `ManualTransferProvider` (private Storage receipt), `ReceptionPosProvider`, and Paymob/Kashier stubs. Wire public `/memberships`, `/offers`, and guest/member checkout UI with `[DEMO SANDBOX]` badge.
-- **DB Changes**: Membership + Add-on + Promotion + Payment + Webhook + Refund tables with exclusive-arc `CHECK` constraint.
-- **APIs**: `/membership-plans`, `/subscriptions/*`, `/promotions/*`, `/payments/*`, `/payments/webhooks/:provider`, `/admin/payments/*`.
-- **Tests**: Prorated time upgrade vs visit-value upgrade tests, exclusive-arc CHECK rejection test, duplicate webhook race test, forged HMAC 401 test, price tampering test.
-- **DoD**: Journey 1 (Guest Checkout → Verified Payment → Active Sub + Invite) and Journey 2 (Renewal/Upgrade/Downgrade) pass end-to-end.
+## Phase 04 — Membership Engine & Payment Architecture (D4, D5, Correction D) *(Local Verified — Remote Migration 5 Pending Approval)*
+- **Completed & Verified Locally (PG 19)**: Canonical RALLY catalog preserved (`Pace`, `Stride`, `Sprint`, 9 exact terms, 19 benefits, 57 entitlements, 4 add-ons, 10 demo promotions scoped to `TIME_BASED`) + 5 `DRAFT` unpriced access-product templates (`weekly-pass`, `daily-pass`, `visit-pack-5/10/20`) supporting arbitrary future visit packs. Migration 5 (`15` new tables → **`27` public app tables, `60` RLS policies**), `chk_payment_exclusive_arc`, append-only triggers on `subscription_history` & `visit_ledger`, `plan_snapshot_json` purchase-time snapshots, non-mutating `validateAccessEntitlement`, atomic `deductVisitAtomically` (`SELECT ... FOR UPDATE`), idempotent `runLifecycleSweep`, `PaymentProviderAdapter` (`MockSandboxProvider` `isSimulated=true`, `ManualTransferProvider`, `ReceptionPosProvider`, Paymob/Kashier HMAC stubs), raw-body webhook deduplication (`INSERT ... ON CONFLICT DO NOTHING`), unused-visit refund cap, and live `/memberships`, `/offers`, `/memberships/checkout`, and `/portal` integration.
+- **Verified**: **5/5 migrations** on local PG 19, double idempotent seed, **36/36 Vitest tests** (`6/6` suites), `api build`, `typecheck`, `lint`, `build:web` (`22/22` routes + middleware), and legacy Vite build (`1.20s`).
+- **Pending**: Explicit user approval for remote Migration 5 on Supabase **`pgigibkumyxqkcjaanum`** (PG 17.12), commercial pricing for draft access products, PR reviews/merges, and Supabase secret-key rotation.
+- **Execution Log**: [PHASE_04_LOG.md](../implementation/PHASE_04_LOG.md)
 
 ---
 
