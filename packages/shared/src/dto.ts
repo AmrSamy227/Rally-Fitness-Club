@@ -8,11 +8,16 @@ import type {
   CatalogStatus,
   ClassEligibilityMode,
   CredentialType,
+  CrmActivityType,
   DailyValidityMode,
   DiscountType,
   IdentityStatus,
+  LeadPriority,
+  LeadSource,
+  LeadStatus,
   LocationStatus,
   MemberStatus,
+  NoteVisibility,
   OverrideEffect,
   PaymentMethod,
   PaymentProviderKey,
@@ -647,5 +652,146 @@ export type PtSessionLedgerDto = {
   balanceAfter: number
   actorStaffId: string | null
   reason: string
+  createdAt: string
+}
+
+// ============================================================
+// Phase 07 — Admin Operations Center & Internal CRM
+// ============================================================
+
+export type LeadDto = {
+  id: string
+  fullName: string
+  emailNormalized: string | null
+  phoneNormalized: string | null
+  source: LeadSource
+  interestedBranchId: string | null
+  interestedBranchName?: string | null
+  interestedService: string | null
+  assignedStaffId: string | null
+  assignedStaffName?: string | null
+  status: LeadStatus
+  priority: LeadPriority
+  notes: string | null
+  lostReason: string | null
+  nextFollowUpAt: string | null
+  convertedMemberId: string | null
+  convertedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type CrmActivityDto = {
+  id: string
+  leadId: string | null
+  memberId: string | null
+  branchId: string | null
+  actorStaffId: string | null
+  actorStaffName?: string | null
+  activityType: CrmActivityType
+  visibility: NoteVisibility
+  description: string
+  outcome: string | null
+  followUpAt: string | null
+  followUpCompletedAt: string | null
+  createdAt: string
+}
+
+export type TimelineEventDto = {
+  id: string
+  category: 'CRM' | 'SUBSCRIPTION' | 'PAYMENT' | 'ATTENDANCE' | 'PT' | 'AUDIT'
+  title: string
+  detail: string
+  occurredAt: string
+  visibility?: NoteVisibility
+}
+
+export type AdminOverviewDto = {
+  generatedAt: string
+  timezone: 'Africa/Cairo'
+  members: {
+    total: number
+    active: number
+    suspended: number
+    newLast30Days: number
+  }
+  subscriptions: {
+    active: number
+    pendingPayment: number
+    scheduled: number
+    expiringSoon: number
+    expired: number
+    byPlan: Array<{ planName: string; count: number }>
+  }
+  attendance: {
+    todayCheckIns: number
+    currentlyCheckedIn: number
+  }
+  pt: {
+    upcomingSessions: number
+    completedSessions: number
+    cancelledSessions: number
+    activeTrainers: number
+  }
+  crm: {
+    openLeads: number
+    newLeads: number
+    followUpsDue: number
+    overdueFollowUps: number
+    conversionRatePct: number
+  }
+  revenue: {
+    recordedEgp: string
+    pendingVerificationCount: number
+    refundedEgp: string
+  }
+}
+
+export type AdminOverviewTrendPointDto = {
+  date: string
+  checkIns: number
+  revenueEgp: string
+  newLeads: number
+}
+
+export type AdminMemberDetailDto = {
+  member: MemberProfileDto & { homeBranchName?: string | null }
+  subscriptions: SubscriptionDto[]
+  payments: PaymentTransactionDto[]
+  attendance: AttendanceRecordDto[]
+  ptPackages: MemberPtPackageDto[]
+  trainerAssignments: TrainerAssignmentDto[]
+  timeline: TimelineEventDto[]
+}
+
+export type AdminBranchSummaryDto = PublicBranchDto & {
+  isActive: boolean
+  activeMembersCount: number
+  activeStaffCount: number
+  todayCheckIns: number
+  activeSubscriptionsCount: number
+}
+
+export type SiteSettingDto = {
+  key: string
+  valueJson: unknown
+  description: string
+  isPublic: boolean
+  editable: boolean
+  updatedByActorId: string | null
+  updatedAt: string
+}
+
+export type AuditLogDto = {
+  id: string
+  actorId: string | null
+  actorRole: string | null
+  action: string
+  entityType: string
+  entityId: string
+  branchId: string | null
+  requestId: string | null
+  reason: string | null
+  metadataJson: Record<string, unknown>
   createdAt: string
 }

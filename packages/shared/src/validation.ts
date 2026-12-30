@@ -6,8 +6,13 @@ import {
   CATALOG_STATUSES,
   CLASS_ELIGIBILITY_MODES,
   CREDENTIAL_TYPES,
+  CRM_ACTIVITY_TYPES,
   DAILY_VALIDITY_MODES,
   DISCOUNT_TYPES,
+  LEAD_PRIORITIES,
+  LEAD_SOURCES,
+  LEAD_STATUSES,
+  NOTE_VISIBILITIES,
   OVERRIDE_EFFECTS,
   PAYMENT_METHODS,
   PAYMENT_PROVIDERS,
@@ -476,3 +481,81 @@ export const adminCreatePtPackageSchema = z.object({
   activateImmediately: z.boolean().default(true),
 })
 export type AdminCreatePtPackageInput = z.infer<typeof adminCreatePtPackageSchema>
+
+// ============================================================
+// Phase 07 — Admin Operations Center & Internal CRM
+// ============================================================
+
+export const createLeadSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().nullable().optional(),
+  phone: egyptianMobileSchema.nullable().optional(),
+  source: z.enum(LEAD_SOURCES).default('WEBSITE'),
+  interestedBranchId: z.string().uuid().nullable().optional(),
+  interestedService: z.string().trim().max(120).nullable().optional(),
+  assignedStaffId: z.string().uuid().nullable().optional(),
+  priority: z.enum(LEAD_PRIORITIES).default('NORMAL'),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  nextFollowUpAt: z.string().datetime({ offset: true }).nullable().optional(),
+})
+export type CreateLeadInput = z.infer<typeof createLeadSchema>
+
+export const updateLeadSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  email: z.string().trim().email().nullable().optional(),
+  phone: egyptianMobileSchema.nullable().optional(),
+  source: z.enum(LEAD_SOURCES).optional(),
+  interestedBranchId: z.string().uuid().nullable().optional(),
+  interestedService: z.string().trim().max(120).nullable().optional(),
+  status: z.enum(LEAD_STATUSES).optional(),
+  priority: z.enum(LEAD_PRIORITIES).optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  lostReason: z.string().trim().max(300).nullable().optional(),
+  nextFollowUpAt: z.string().datetime({ offset: true }).nullable().optional(),
+})
+export type UpdateLeadInput = z.infer<typeof updateLeadSchema>
+
+export const assignLeadSchema = z.object({
+  assignedStaffId: z.string().uuid().nullable(),
+  reason: z.string().trim().max(300).optional(),
+})
+export type AssignLeadInput = z.infer<typeof assignLeadSchema>
+
+export const createCrmActivitySchema = z.object({
+  activityType: z.enum(CRM_ACTIVITY_TYPES),
+  visibility: z.enum(NOTE_VISIBILITIES).default('ALL_STAFF'),
+  description: z.string().trim().min(2).max(1000),
+  outcome: z.string().trim().max(300).nullable().optional(),
+  followUpAt: z.string().datetime({ offset: true }).nullable().optional(),
+})
+export type CreateCrmActivityInput = z.infer<typeof createCrmActivitySchema>
+
+export const convertLeadSchema = z.object({
+  homeBranchId: z.string().uuid().optional(),
+  notes: z.string().trim().max(400).optional(),
+})
+export type ConvertLeadInput = z.infer<typeof convertLeadSchema>
+
+export const adminUpdateMemberSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  phone: egyptianMobileSchema.nullable().optional(),
+  homeBranchId: z.string().uuid().nullable().optional(),
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'ARCHIVED']).optional(),
+  trainingMode: z.enum(TRAINING_MODES).optional(),
+  reason: z.string().trim().min(3).max(300).optional(),
+})
+export type AdminUpdateMemberInput = z.infer<typeof adminUpdateMemberSchema>
+
+export const adminUpdateBranchSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  address: z.string().trim().min(3).max(240).optional(),
+  phone: z.string().trim().min(5).max(40).optional(),
+  isActive: z.boolean().optional(),
+})
+export type AdminUpdateBranchInput = z.infer<typeof adminUpdateBranchSchema>
+
+export const adminUpdateSettingSchema = z.object({
+  valueJson: z.unknown(),
+  reason: z.string().trim().min(3).max(300),
+})
+export type AdminUpdateSettingInput = z.infer<typeof adminUpdateSettingSchema>

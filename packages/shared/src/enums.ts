@@ -189,5 +189,42 @@ export const PT_LEDGER_ENTRY_TYPES = [
 ] as const
 export type PtLedgerEntryType = (typeof PT_LEDGER_ENTRY_TYPES)[number]
 
+export const LEAD_STATUSES = [
+  'NEW',
+  'CONTACTED',
+  'QUALIFIED',
+  'FOLLOW_UP',
+  'CONVERTED',
+  'LOST',
+] as const
+export type LeadStatus = (typeof LEAD_STATUSES)[number]
+
+export const LEAD_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const
+export type LeadPriority = (typeof LEAD_PRIORITIES)[number]
+
+export const LEAD_SOURCES = [
+  'WEBSITE',
+  'WALK_IN',
+  'PHONE',
+  'SOCIAL_MEDIA',
+  'REFERRAL',
+  'CAMPAIGN',
+  'OTHER',
+] as const
+export type LeadSource = (typeof LEAD_SOURCES)[number]
+
+export const CRM_ACTIVITY_TYPES = [
+  'CALL',
+  'EMAIL',
+  'WHATSAPP',
+  'MEETING',
+  'NOTE',
+  'FOLLOW_UP',
+  'STATUS_CHANGE',
+  'ASSIGNMENT_CHANGE',
+  'CONVERSION',
+] as const
+export type CrmActivityType = (typeof CRM_ACTIVITY_TYPES)[number]
+
 export const OVERRIDE_EFFECTS = ['ALLOW', 'DENY'] as const
 export type OverrideEffect = (typeof OVERRIDE_EFFECTS)[number]
