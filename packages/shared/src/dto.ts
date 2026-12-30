@@ -1,9 +1,12 @@
 import type {
+  AccessCredentialStatus,
+  AccessDecision,
   ActivationPolicy,
   AddonStatus,
   BillingPeriod,
   CatalogStatus,
   ClassEligibilityMode,
+  CredentialType,
   DailyValidityMode,
   DiscountType,
   IdentityStatus,
@@ -391,4 +394,111 @@ export type CheckoutResultDto = {
   }
   checkoutToken: string
   providerCheckoutUrl: string | null
+}
+
+// ============================================================
+// Phase 05 — Digital Card, Reception & Attendance
+// ============================================================
+
+export type DigitalCardDto = {
+  credentialId: string
+  memberId: string
+  memberNumber: string
+  memberName: string
+  status: AccessCredentialStatus
+  tokenPrefix: string
+  qrPayload: string | null
+  barcodeValue: string
+  issuedAt: string
+  revokedAt: string | null
+  revokedReason: string | null
+}
+
+export type AccessPointDto = {
+  id: string
+  branchId: string
+  code: string
+  name: string
+  requiredEntitlementCode: string | null
+  isActive: boolean
+}
+
+export type AttendanceRecordDto = {
+  id: string
+  memberId: string
+  memberNumber?: string
+  memberName?: string
+  subscriptionId: string
+  planName?: string
+  branchId: string
+  branchName?: string
+  accessPointId: string
+  accessPointName?: string
+  credentialType: CredentialType
+  checkedInAt: string
+  checkedOutAt: string | null
+  receptionStaffId: string | null
+  isCorrected: boolean
+  correctionNote: string | null
+}
+
+export type AccessLogDto = {
+  id: string
+  branchId: string
+  branchName?: string
+  accessPointId: string | null
+  accessPointName?: string | null
+  credentialId: string | null
+  memberId: string | null
+  memberNumber?: string | null
+  memberName?: string | null
+  rawMethod: CredentialType
+  decision: AccessDecision
+  denialReason: string | null
+  receptionStaffId: string | null
+  attendanceId: string | null
+  createdAt: string
+}
+
+export type CheckInResultDto = {
+  decision: AccessDecision
+  reason: string | null
+  replayed: boolean
+  visitDeducted: boolean
+  visitsRemaining: number | null
+  sameDayReentry: boolean
+  member: {
+    id: string
+    memberNumber: string
+    fullName: string
+    status: MemberStatus
+  } | null
+  subscription: {
+    id: string
+    planName: string
+    planType: PlanType
+    status: SubscriptionStatus
+    endsAt: string | null
+  } | null
+  attendance: AttendanceRecordDto | null
+  accessLogId: string
+}
+
+export type ReceptionLookupItemDto = {
+  id: string
+  memberNumber: string
+  fullName: string
+  phoneNormalized: string | null
+  emailNormalized: string | null
+  status: MemberStatus
+  openAttendanceId: string | null
+  openCheckedInAt: string | null
+  activeSubscription: {
+    id: string
+    planName: string
+    planType: PlanType
+    status: SubscriptionStatus
+    endsAt: string | null
+    visitsRemaining: number | null
+  } | null
 }

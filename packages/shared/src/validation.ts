@@ -4,6 +4,7 @@ import {
   BILLING_PERIODS,
   CATALOG_STATUSES,
   CLASS_ELIGIBILITY_MODES,
+  CREDENTIAL_TYPES,
   DAILY_VALIDITY_MODES,
   DISCOUNT_TYPES,
   OVERRIDE_EFFECTS,
@@ -309,3 +310,35 @@ export const refundPaymentSchema = z.object({
   waiveUnusedVisitCap: z.boolean().default(false),
 })
 export type RefundPaymentInput = z.infer<typeof refundPaymentSchema>
+
+// ============================================================
+// Phase 05 — Digital Card, Reception & Attendance
+// ============================================================
+
+export const revokeCardSchema = z.object({
+  reason: z.string().trim().min(3, 'Provide a reason for revoking this digital card.').max(300),
+})
+export type RevokeCardInput = z.infer<typeof revokeCardSchema>
+
+export const receptionCheckInSchema = z
+  .object({
+    branchId: z.string().uuid(),
+    accessPointId: z.string().uuid().optional(),
+    credentialType: z.enum(CREDENTIAL_TYPES),
+    credentialValue: z.string().trim().min(2).max(200).optional(),
+    memberId: z.string().uuid().optional(),
+  })
+  .refine(
+    (data) => Boolean(data.credentialValue) || (data.credentialType === 'MANUAL' && Boolean(data.memberId)),
+    {
+      message: 'Provide credentialValue (QR/barcode/member number) or memberId for manual check-in.',
+      path: ['credentialValue'],
+    },
+  )
+export type ReceptionCheckInInput = z.infer<typeof receptionCheckInSchema>
+
+export const attendanceCorrectionSchema = z.object({
+  correctionNote: z.string().trim().min(3, 'Provide an explanation for this attendance correction.').max(400),
+  checkedOutAt: z.string().datetime({ offset: true }).optional(),
+})
+export type AttendanceCorrectionInput = z.infer<typeof attendanceCorrectionSchema>

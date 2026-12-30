@@ -150,5 +150,11 @@ export type NoteVisibility = (typeof NOTE_VISIBILITIES)[number]
 export const ACCESS_DECISIONS = ['GRANTED', 'ALREADY_CHECKED_IN', 'DENIED'] as const
 export type AccessDecision = (typeof ACCESS_DECISIONS)[number]
 
+export const ACCESS_CREDENTIAL_STATUSES = ['ACTIVE', 'REVOKED', 'REPLACED'] as const
+export type AccessCredentialStatus = (typeof ACCESS_CREDENTIAL_STATUSES)[number]
+
+export const CREDENTIAL_TYPES = ['QR', 'BARCODE', 'MANUAL'] as const
+export type CredentialType = (typeof CREDENTIAL_TYPES)[number]
+
 export const OVERRIDE_EFFECTS = ['ALLOW', 'DENY'] as const
 export type OverrideEffect = (typeof OVERRIDE_EFFECTS)[number]
