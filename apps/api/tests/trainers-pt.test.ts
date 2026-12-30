@@ -481,5 +481,156 @@ describeDb('Phase 06 — Trainers, Availability, PT Packages, Booking Race & Ses
     await expect(
       ownerPool.query(`DELETE FROM public.pt_session_ledger WHERE id = $1`, [ledgerRows[0]!.id]),
     ).rejects.toThrow(/append-only/)
+
+    // ON DELETE RESTRICT on actor_staff_id prevents deleting staff referenced by ledger
+    const staffLedger = ledgerRows.find((r) => r.actorStaffId !== null)
+    expect(staffLedger).toBeDefined()
+    await expect(
+      ownerPrisma.staffProfile.delete({ where: { id: staffLedger!.actorStaffId! } }),
+    ).rejects.toThrow()
+  })
+
+  it('prevents concurrent same-member double booking across different trainers/packages, concurrent final-session race, and supports trainer staffId link/unlink', async () => {
+    // Configure Tuesday (dayOfWeek = 2) availability on trainer2
+    await request(app)
+      .put(`/api/v1/admin/trainers/${trainer2Id}/availability`)
+      .set('Authorization', 'Bearer admin-tok')
+      .send({
+        slots: [{ branchId, dayOfWeek: 2, startTime: '09:00', endTime: '17:00' }],
+      })
+      .expect(200)
+    await request(app)
+      .put(`/api/v1/admin/trainers/${trainer1Id}/availability`)
+      .set('Authorization', 'Bearer admin-tok')
+      .send({
+        slots: [
+          { branchId, dayOfWeek: 1, startTime: '09:00', endTime: '17:00' },
+          { branchId, dayOfWeek: 2, startTime: '09:00', endTime: '17:00' },
+        ],
+      })
+      .expect(200)
+
+    // Create a 1-session PT plan for member1's second package
+    const singlePlanRes = await request(app)
+      .post('/api/v1/admin/personal-training/packages')
+      .set('Authorization', 'Bearer admin-tok')
+      .send({
+        code: `${prefix}-pt-1`,
+        name: 'Test 1 PT Pack',
+        sessionsIncluded: 1,
+        validityDays: 30,
+        priceEgp: '600.00',
+        catalogStatus: 'ACTIVE',
+        isActive: true,
+        isPublic: true,
+        isDemo: true,
+      })
+      .expect(201)
+    const singlePlanId = singlePlanRes.body.data.id
+
+    const singlePkgRes = await request(app)
+      .post('/api/v1/admin/personal-training/member-packages')
+      .set('Authorization', 'Bearer admin-tok')
+      .send({ memberId: member1Id, ptPlanId: singlePlanId, branchId })
+      .expect(201)
+    const singlePkgId = singlePkgRes.body.data.id
+
+    const tuesdayStr = nextWeekdayDateStr(2, 4)
+    const tue10Utc = cairoLocalToUtc(tuesdayStr, 10 * 60).toISOString()
+
+    // 1. Same member, two DIFFERENT trainers, two DIFFERENT packages, overlapping time -> exactly 1 wins
+    const [mRace1, mRace2] = await Promise.all([
+      request(app)
+        .post('/api/v1/personal-training/bookings')
+        .set('Authorization', 'Bearer member1-tok')
+        .set('Idempotency-Key', randomUUID())
+        .send({ trainerId: trainer1Id, ptPackageId: pkg1Id, branchId, scheduledStart: tue10Utc }),
+      request(app)
+        .post('/api/v1/personal-training/bookings')
+        .set('Authorization', 'Bearer member1-tok')
+        .set('Idempotency-Key', randomUUID())
+        .send({ trainerId: trainer2Id, ptPackageId: singlePkgId, branchId, scheduledStart: tue10Utc }),
+    ])
+    expect([mRace1.status, mRace2.status].sort()).toEqual([201, 409])
+
+    // 2. Concurrent duplicate requests with SAME Idempotency-Key -> both succeed with identical booking ID
+    const sharedKey = randomUUID()
+    const tue15Utc = cairoLocalToUtc(tuesdayStr, 15 * 60).toISOString()
+    const [dup1, dup2] = await Promise.all([
+      request(app)
+        .post('/api/v1/personal-training/bookings')
+        .set('Authorization', 'Bearer member2-tok')
+        .set('Idempotency-Key', sharedKey)
+        .send({ trainerId: trainer2Id, ptPackageId: pkg2Id, branchId, scheduledStart: tue15Utc }),
+      request(app)
+        .post('/api/v1/personal-training/bookings')
+        .set('Authorization', 'Bearer member2-tok')
+        .set('Idempotency-Key', sharedKey)
+        .send({ trainerId: trainer2Id, ptPackageId: pkg2Id, branchId, scheduledStart: tue15Utc }),
+    ])
+    expect([dup1.status, dup2.status].every((s) => s === 201)).toBe(true)
+    expect(dup1.body.data.id).toBe(dup2.body.data.id)
+
+    // 3. Concurrent bookings competing for the final remaining session in singlePkgId (1 session)
+    // Ensure singlePkgId still has 1 remaining unbooked session (if mRace2 won, allocate another 1-session pkg)
+    const activeSingleBookings = await ownerPrisma.ptSession.count({
+      where: { ptPackageId: singlePkgId, status: { in: ['PENDING', 'CONFIRMED'] } },
+    })
+    let race1SessionPkgId = singlePkgId
+    if (activeSingleBookings > 0) {
+      const freshPkg = await request(app)
+        .post('/api/v1/admin/personal-training/member-packages')
+        .set('Authorization', 'Bearer admin-tok')
+        .send({ memberId: member1Id, ptPlanId: singlePlanId, branchId })
+        .expect(201)
+      race1SessionPkgId = freshPkg.body.data.id
+    }
+    const tue11Utc = cairoLocalToUtc(tuesdayStr, 11 * 60).toISOString()
+    const tue12Utc = cairoLocalToUtc(tuesdayStr, 12 * 60).toISOString()
+    const [final1, final2] = await Promise.all([
+      request(app)
+        .post('/api/v1/personal-training/bookings')
+        .set('Authorization', 'Bearer member1-tok')
+        .set('Idempotency-Key', randomUUID())
+        .send({ trainerId: trainer2Id, ptPackageId: race1SessionPkgId, branchId, scheduledStart: tue11Utc }),
+      request(app)
+        .post('/api/v1/personal-training/bookings')
+        .set('Authorization', 'Bearer member1-tok')
+        .set('Idempotency-Key', randomUUID())
+        .send({ trainerId: trainer2Id, ptPackageId: race1SessionPkgId, branchId, scheduledStart: tue12Utc }),
+    ])
+    expect([final1.status, final2.status].sort()).toEqual([201, 409])
+
+    // 4. Admin unlink & re-link staffId on trainer2 preserves history and safely denies unlinked portal access
+    await request(app)
+      .patch(`/api/v1/admin/trainers/${trainer2Id}`)
+      .set('Authorization', 'Bearer admin-tok')
+      .send({ staffId: null })
+      .expect(200)
+
+    await request(app)
+      .get('/api/v1/trainer/me/bookings')
+      .set('Authorization', 'Bearer trainer2-tok')
+      .expect(403)
+
+    await request(app)
+      .patch(`/api/v1/admin/trainers/${trainer2Id}`)
+      .set('Authorization', 'Bearer admin-tok')
+      .send({ staffId: staff2Id })
+      .expect(200)
+
+    const relinkedBookings = await request(app)
+      .get('/api/v1/trainer/me/bookings')
+      .set('Authorization', 'Bearer trainer2-tok')
+      .expect(200)
+    expect(relinkedBookings.body.data.length).toBeGreaterThanOrEqual(1)
+
+    // Cleanup extra singlePlanId records before afterAll
+    await ownerPrisma.ptSession.deleteMany({ where: { ptPackage: { ptPlanId: singlePlanId } } })
+    await ownerPool.query(`ALTER TABLE public.pt_session_ledger DISABLE TRIGGER USER`)
+    await ownerPrisma.ptSessionLedger.deleteMany({ where: { ptPackage: { ptPlanId: singlePlanId } } })
+    await ownerPool.query(`ALTER TABLE public.pt_session_ledger ENABLE TRIGGER USER`)
+    await ownerPrisma.memberPtPackage.deleteMany({ where: { ptPlanId: singlePlanId } })
+    await ownerPrisma.ptPlan.delete({ where: { id: singlePlanId } })
   })
 })

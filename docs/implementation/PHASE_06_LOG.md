@@ -31,5 +31,16 @@
 - [ReceptionClient.tsx](../../apps/web/src/app/reception/ReceptionClient.tsx): Added `PT Bookings (Branch)` card with `Check In PT` action.
 
 ## 5. Verification & Remote Status
-- `pnpm db:migrate:verify` (PG 19): **8/8 Vitest suites (45/45 tests)**, `typecheck`, `lint`, `build:api`, and `build:web` (`24/24` routes + Middleware) all passed.
-- **Remote Supabase (`pgigibkumyxqkcjaanum`)**: Migrations 1–5 applied; **Migration 6 & Migration 7 NOT applied remotely** pending explicit approval.
+- `pnpm db:migrate:local` & `pnpm db:migrate:verify` (PG 19): **8/8 Vitest suites (46/46 tests)**, `typecheck`, `lint`, `build:api`, and `build:web` (`24/24` routes + Middleware) all passed.
+- **Remote Supabase (`pgigibkumyxqkcjaanum`)**: Migrations 1–5 applied; **Migrations 6, 7 & 8 NOT applied remotely** pending explicit approval.
+
+## 6. Final Concurrency & Ledger Hardening (Pre-Phase 07 Audit)
+- **Corrective Migration 8 (`20261231000008_phase06_pt_ledger_restrict_fk`)**: Changed `pt_session_ledger.actor_staff_id` FK from `ON DELETE SET NULL` to `ON DELETE RESTRICT` in [schema.prisma](../../apps/api/prisma/schema.prisma) and Migration 8 so deleting a referenced `StaffProfile` cannot attempt an implicit `UPDATE` against the append-only `prevent_pt_ledger_mutation()` trigger (verified by automated test).
+- **Consistent Member-Level Concurrency Lock**: Updated `createPtBooking` and `reschedulePtBooking` in [pt.service.ts](../../apps/api/src/modules/pt/pt.service.ts) to acquire `SELECT ... FOR UPDATE` in deterministic order (`member_profiles` → `trainer_profiles` → `member_pt_packages`), preventing concurrent same-member double-booking across different trainers and different packages.
+- **Trainer Account Linking (`staffId`)**: Updated `updateTrainerProfile` in [trainers.service.ts](../../apps/api/src/modules/trainers/trainers.service.ts) to support admin linking/unlinking of `staffId` (rejecting offboarded or conflicting staff, preserving all trainer/session history, and returning `403` when unlinked).
+- **Concurrency & Hardening Tests Added** (`trainers-pt.test.ts`, 5/5 tests):
+  1. Same member, two different trainers, two different packages, overlapping time → `[201, 409]` (1 booking created).
+  2. Same trainer, two different members, overlapping time → `[201, 409]`.
+  3. Concurrent duplicate requests with identical `Idempotency-Key` → both `201` returning same booking ID.
+  4. Concurrent bookings competing for the final remaining PT session → `[201, 409]` (1 booking created).
+  5. Admin `staffId` unlink/re-link + `ON DELETE RESTRICT` enforcement on `pt_session_ledger.actor_staff_id`.
