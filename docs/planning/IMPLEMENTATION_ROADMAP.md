@@ -55,11 +55,11 @@ flowchart LR
 
 ---
 
-## Phase 04 — Membership Engine & Payment Architecture (D4, D5, Correction D) *(Local Verified — Remote Migration 5 Pending Approval)*
+## Phase 04 — Membership Engine & Payment Architecture (D4, D5, Correction D) *(Phase 04.1 Hardened Locally — Remote Migration 5 Pending Approval)*
 - **Completed & Verified Locally (PG 19)**: Canonical RALLY catalog preserved (`Pace`, `Stride`, `Sprint`, 9 exact terms, 19 benefits, 57 entitlements, 4 add-ons, 10 demo promotions scoped to `TIME_BASED`) + 5 `DRAFT` unpriced access-product templates (`weekly-pass`, `daily-pass`, `visit-pack-5/10/20`) supporting arbitrary future visit packs. Migration 5 (`15` new tables → **`27` public app tables, `60` RLS policies**), `chk_payment_exclusive_arc`, append-only triggers on `subscription_history` & `visit_ledger`, `plan_snapshot_json` purchase-time snapshots, non-mutating `validateAccessEntitlement`, atomic `deductVisitAtomically` (`SELECT ... FOR UPDATE`), idempotent `runLifecycleSweep`, `PaymentProviderAdapter` (`MockSandboxProvider` `isSimulated=true`, `ManualTransferProvider`, `ReceptionPosProvider`, Paymob/Kashier HMAC stubs), raw-body webhook deduplication (`INSERT ... ON CONFLICT DO NOTHING`), unused-visit refund cap, and live `/memberships`, `/offers`, `/memberships/checkout`, and `/portal` integration.
-- **Verified**: **5/5 migrations** on local PG 19, double idempotent seed, **36/36 Vitest tests** (`6/6` suites), `api build`, `typecheck`, `lint`, `build:web` (`22/22` routes + middleware), and legacy Vite build (`1.20s`).
-- **Pending**: Explicit user approval for remote Migration 5 on Supabase **`pgigibkumyxqkcjaanum`** (PG 17.12), commercial pricing for draft access products, PR reviews/merges, and Supabase secret-key rotation.
-- **Execution Log**: [PHASE_04_LOG.md](../implementation/PHASE_04_LOG.md)
+- **Phase 04.1 Hardening**: Auto-onboarded verified signed-in users missing `MemberProfile` during checkout, normalized `/api/v1` base URL helper, added read-only server polling after mock payment + failed/retry states, added **Claim Guest Membership** action in `/portal`, expanded E2E coverage to **37/37 Vitest tests** (`6/6` suites), completed live HTTP/SSR/API local stack E2E (`:3000` ↔ `:4000` ↔ PG 19), and audited Migration 5 static SQL compatibility for PG `17.12`. *(Interactive Chrome click-through was blocked only by Chrome remote debugging not running.)*
+- **Pending Before Phase 05 Go-Live**: Explicit user approval for remote Migration 5 + seed on Supabase **`pgigibkumyxqkcjaanum`** (PG 17.12), Supabase secret-key rotation, commercial pricing for draft access products, optional manual Chrome walkthrough, and PR reviews/merges.
+- **Logs**: [PHASE_04_LOG.md](../implementation/PHASE_04_LOG.md) · [PHASE_04_1_HARDENING.md](../implementation/PHASE_04_1_HARDENING.md)
 
 ---
 
