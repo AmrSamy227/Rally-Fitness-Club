@@ -6,6 +6,7 @@ import type {
   AccessLogDto,
   AccessPointDto,
   CheckInResultDto,
+  PtSessionDto,
   PublicBranchDto,
   ReceptionLookupItemDto,
 } from '@rally/shared'
@@ -13,6 +14,7 @@ import type {
 import { Wordmark } from '@/components/brand/Wordmark'
 import { Badge, Button, ErrorState, Input, Select, StatusBadge } from '@/components/ui'
 import { fetchOperationalBranches } from '@/lib/api/memberships'
+import { checkInReceptionPtBookingRemote, fetchReceptionPtBookings } from '@/lib/api/pt'
 import {
   fetchReceptionAccessPoints,
   receptionCheckIn,
@@ -33,13 +35,18 @@ export function ReceptionClient() {
   const [lookupQuery, setLookupQuery] = useState('')
   const [lookupResults, setLookupResults] = useState<ReceptionLookupItemDto[]>([])
   const [feed, setFeed] = useState<AccessLogDto[]>([])
+  const [ptBookings, setPtBookings] = useState<PtSessionDto[]>([])
   const [lastResult, setLastResult] = useState<CheckInResultDto | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const refreshFeed = useCallback(async (token: string, branchId?: string) => {
-    const items = await receptionFeed(token, branchId).catch(() => null)
+    const [items, ptItems] = await Promise.all([
+      receptionFeed(token, branchId).catch(() => null),
+      fetchReceptionPtBookings(token, branchId).catch(() => null),
+    ])
     if (items) setFeed(items)
+    if (ptItems) setPtBookings(ptItems)
   }, [])
 
   useEffect(() => {
@@ -143,6 +150,20 @@ export function ReceptionClient() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Check-out failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handlePtCheckIn(bookingId: string) {
+    if (!accessToken) return
+    setBusy(true)
+    setError(null)
+    try {
+      await checkInReceptionPtBookingRemote(accessToken, bookingId)
+      await refreshFeed(accessToken, selectedBranchId || undefined)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'PT check-in failed.')
     } finally {
       setBusy(false)
     }
@@ -320,6 +341,45 @@ export function ReceptionClient() {
                       </Button>
                     )}
                   </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-ink/10 bg-surface p-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-ink">PT Bookings (Branch)</h2>
+          </div>
+          {ptBookings.length === 0 ? (
+            <p className="mt-3 text-sm text-text-secondary">No PT sessions scheduled.</p>
+          ) : (
+            <div className="mt-4 space-y-2">
+              {ptBookings.map((b) => (
+                <div
+                  key={b.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 bg-canvas p-3 text-sm"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-ink">{b.memberName ?? 'Member'}</span>
+                      <StatusBadge status={b.status} />
+                    </div>
+                    <p className="mt-0.5 text-xs text-text-secondary">
+                      Coach: {b.trainerName ?? 'Trainer'} &bull; {new Date(b.scheduledStart).toLocaleString()}
+                      {b.checkedInAt ? ' • Checked in' : ''}
+                    </p>
+                  </div>
+                  {b.status === 'CONFIRMED' && !b.checkedInAt && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      loading={busy}
+                      onClick={() => handlePtCheckIn(b.id)}
+                    >
+                      Check In PT
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>

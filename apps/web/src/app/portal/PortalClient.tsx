@@ -8,7 +8,9 @@ import type {
   AttendanceRecordDto,
   AuthMeDto,
   DigitalCardDto,
+  MemberPtPackageDto,
   PaymentTransactionDto,
+  PtSessionDto,
   SubscriptionDto,
   VisitLedgerEntryDto,
 } from '@rally/shared'
@@ -22,6 +24,7 @@ import {
   fetchOwnPayments,
   fetchOwnSubscriptions,
 } from '@/lib/api/memberships'
+import { cancelPtBookingRemote, fetchOwnPtBookings, fetchOwnPtPackages } from '@/lib/api/pt'
 import { fetchOwnAttendance, fetchOwnCard, rotateOwnCard } from '@/lib/api/reception'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 
@@ -41,6 +44,9 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [rotatingCard, setRotatingCard] = useState(false)
   const [attendance, setAttendance] = useState<AttendanceRecordDto[]>([])
+  const [ptPackages, setPtPackages] = useState<MemberPtPackageDto[]>([])
+  const [ptBookings, setPtBookings] = useState<PtSessionDto[]>([])
+  const [cancellingPtId, setCancellingPtId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [claimMessage, setClaimMessage] = useState<string | null>(null)
@@ -70,12 +76,16 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
       setMe(authMe)
 
       if (authMe.member) {
-        const [subData, payData, cardData, attData] = await Promise.all([
+        const [subData, payData, cardData, attData, ptPkgData, ptBookData] = await Promise.all([
           fetchOwnSubscriptions(session.access_token).catch(() => null),
           fetchOwnPayments(session.access_token).catch(() => null),
           fetchOwnCard(session.access_token).catch(() => null),
           fetchOwnAttendance(session.access_token).catch(() => null),
+          fetchOwnPtPackages(session.access_token).catch(() => null),
+          fetchOwnPtBookings(session.access_token).catch(() => null),
         ])
+        if (ptPkgData) setPtPackages(ptPkgData)
+        if (ptBookData) setPtBookings(ptBookData)
         if (subData) {
           setSubscriptions(subData.subscriptions)
           setVisitLedger(subData.visitLedger)
@@ -165,6 +175,24 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
     }
   }
 
+  async function handleCancelPt(bookingId: string) {
+    setCancellingPtId(bookingId)
+    setError(null)
+    try {
+      const supabase = createSupabaseBrowserClient()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.access_token) return
+      await cancelPtBookingRemote(session.access_token, bookingId, 'Cancelled by member in Portal')
+      await refreshPortal()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to cancel PT booking.')
+    } finally {
+      setCancellingPtId(null)
+    }
+  }
+
   async function handleSignOut() {
     setSigningOut(true)
     try {
@@ -189,6 +217,11 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
           </Link>
 
           <div className="flex items-center gap-2">
+            {me?.effectivePermissions.includes('pt:manage') && (
+              <Button href="/trainer" variant="neutral" size="sm">
+                Trainer Portal
+              </Button>
+            )}
             {me?.effectivePermissions.includes('reception:checkin') && (
               <Button href="/reception" variant="primary" size="sm">
                 Reception Desk
@@ -424,6 +457,64 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-ink/10 bg-surface p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-ink">Personal Training &amp; Sessions</h2>
+                <Button href="/trainers" variant="neutral" size="sm">
+                  Browse Coaches
+                </Button>
+              </div>
+              {ptPackages.length === 0 ? (
+                <p className="mt-4 text-sm text-text-secondary">No PT packages allocated yet.</p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {ptPackages.map((pkg) => (
+                    <div key={pkg.id} className="rounded-lg border border-ink/10 bg-canvas p-4 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-ink">{pkg.planName}</span>
+                        <StatusBadge status={pkg.status} />
+                      </div>
+                      <p className="mt-1 text-xs text-text-secondary">
+                        Sessions remaining: {pkg.sessionsRemaining} / {pkg.sessionsTotal}
+                        {pkg.assignedTrainerName ? ` • Coach: ${pkg.assignedTrainerName}` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {ptBookings.length > 0 && (
+                <div className="mt-4 space-y-2.5 border-t border-ink/10 pt-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-text-muted">PT Bookings</h3>
+                  {ptBookings.map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 bg-canvas p-3 text-sm"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-ink">{b.trainerName ?? 'Coach'}</span>
+                          <StatusBadge status={b.status} />
+                        </div>
+                        <p className="mt-0.5 text-xs text-text-secondary">
+                          {new Date(b.scheduledStart).toLocaleString()} &bull; {b.branchName ?? 'Branch'}
+                        </p>
+                      </div>
+                      {(b.status === 'CONFIRMED' || b.status === 'PENDING') && (
+                        <Button
+                          variant="neutral"
+                          size="sm"
+                          loading={cancellingPtId === b.id}
+                          onClick={() => handleCancelPt(b.id)}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </section>
