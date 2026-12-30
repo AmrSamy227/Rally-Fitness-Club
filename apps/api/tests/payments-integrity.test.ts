@@ -28,7 +28,6 @@ describeDb('Phase 04 — Payments Integrity, Exclusive-Arc FK, Webhooks, Promos 
   const guestEmail = `${prefix}-guest@example.com`
 
   let flagshipBranchId = ''
-  let memberId = ''
   let visitPlanCode = ''
 
   const env = loadEnv({
@@ -72,7 +71,7 @@ describeDb('Phase 04 — Payments Integrity, Exclusive-Arc FK, Webhooks, Promos 
     })
     await ownerPrisma.staffRole.create({ data: { staffId: finStaff.id, roleId: ownerRole.id } })
 
-    const member = await ownerPrisma.memberProfile.create({
+    await ownerPrisma.memberProfile.create({
       data: {
         memberNumber: `RLY-P-${Math.floor(10000 + Math.random() * 89999)}`,
         authUserId: memberAuthId,
@@ -84,7 +83,6 @@ describeDb('Phase 04 — Payments Integrity, Exclusive-Arc FK, Webhooks, Promos 
         status: 'ACTIVE',
       },
     })
-    memberId = member.id
 
     // Create active 4-visit package for promotion incompatibility & refund cap tests
     visitPlanCode = `${prefix}-4v`

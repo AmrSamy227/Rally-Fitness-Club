@@ -44,7 +44,7 @@ export const landingFeatures: { label: string; values: (string | boolean)[] }[] 
   { label: 'Group classes', values: ['4 a month', 'Unlimited', 'Unlimited'] },
   { label: 'Personal training', values: [false, '1 a month', '4 a month'] },
   { label: 'InBody assessment', values: ['Start and end', 'Monthly', 'Every 2 weeks'] },
-  { label: 'Guest passes', values: [false, '2 a month', '4 a month'] },
+  { label: 'Guest passes', values: [false, '1 a month', '2 a month'] },
 ]
 
 export type TrainerCard = {

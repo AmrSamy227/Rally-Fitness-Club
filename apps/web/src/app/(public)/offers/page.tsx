@@ -1,11 +1,12 @@
 import React from 'react'
-import { MigrationRouteStub } from '../_components/MigrationRouteStub'
+
+import { OffersClient } from './OffersClient'
+
+export const metadata = {
+  title: 'Offers & Promotions — RALLY Fitness Club',
+  description: 'Explore RALLY demo bundles, student discounts, and seasonal promotions.',
+}
 
 export default function OffersPage() {
-  return (
-    <MigrationRouteStub
-      title="Offers & Promotions"
-      description="Seasonal membership bundles, student offers, and limited-time launch promotions."
-    />
-  )
+  return <OffersClient />
 }

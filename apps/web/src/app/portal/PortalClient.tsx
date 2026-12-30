@@ -3,11 +3,17 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import type { AuthMeDto } from '@rally/shared'
+import type {
+  AuthMeDto,
+  PaymentTransactionDto,
+  SubscriptionDto,
+  VisitLedgerEntryDto,
+} from '@rally/shared'
 
 import { Wordmark } from '@/components/brand/Wordmark'
-import { Badge, Button, ErrorState, Skeleton, StatusBadge } from '@/components/ui'
+import { Badge, Button, DemoBadge, ErrorState, Skeleton, StatusBadge } from '@/components/ui'
 import { apiFetch, isApiConfigured } from '@/lib/api'
+import { fetchOwnPayments, fetchOwnSubscriptions } from '@/lib/api/memberships'
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser'
 
 type PortalClientProps = {
@@ -19,6 +25,9 @@ type PortalClientProps = {
 export function PortalClient({ authUserId, email, emailVerified }: PortalClientProps) {
   const router = useRouter()
   const [me, setMe] = useState<AuthMeDto | null>(null)
+  const [subscriptions, setSubscriptions] = useState<SubscriptionDto[]>([])
+  const [visitLedger, setVisitLedger] = useState<VisitLedgerEntryDto[]>([])
+  const [payments, setPayments] = useState<PaymentTransactionDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
@@ -26,7 +35,7 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
   useEffect(() => {
     let active = true
 
-    async function loadIdentity() {
+    async function loadPortalData() {
       if (!isApiConfigured()) {
         if (active) {
           setError('NEXT_PUBLIC_API_URL is not configured. Showing Supabase session only.')
@@ -52,8 +61,22 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
         const res = await apiFetch<AuthMeDto>('/api/v1/auth/me', {
           headers: { Authorization: `Bearer ${session.access_token}` },
         })
-        if (active) {
-          setMe(res.data)
+        if (!active) return
+        setMe(res.data)
+
+        if (res.data.member) {
+          const [subData, payData] = await Promise.all([
+            fetchOwnSubscriptions(session.access_token).catch(() => null),
+            fetchOwnPayments(session.access_token).catch(() => null),
+          ])
+          if (!active) return
+          if (subData) {
+            setSubscriptions(subData.subscriptions)
+            setVisitLedger(subData.visitLedger)
+          }
+          if (payData) {
+            setPayments(payData)
+          }
         }
       } catch (err) {
         if (active) {
@@ -66,7 +89,7 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
       }
     }
 
-    void loadIdentity()
+    void loadPortalData()
     return () => {
       active = false
     }
@@ -95,9 +118,14 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
             </span>
           </Link>
 
-          <Button variant="neutral" size="sm" onClick={handleSignOut} loading={signingOut}>
-            Sign out
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button href="/memberships" variant="neutral" size="sm">
+              Plans
+            </Button>
+            <Button variant="neutral" size="sm" onClick={handleSignOut} loading={signingOut}>
+              Sign out
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -105,10 +133,9 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
         <section className="rounded-xl border border-ink/10 bg-surface p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-ink">Identity Shell</h1>
+              <h1 className="text-xl font-bold tracking-tight text-ink">Member &amp; Identity Portal</h1>
               <p className="mt-1 text-sm text-text-secondary">
-                Phase 03 verified session view. Business modules (memberships, payments, bookings)
-                will arrive in upcoming phases.
+                Live identity, active memberships, visit balances, and payment history.
               </p>
             </div>
             <StatusBadge status={emailVerified ? 'VERIFIED' : 'PENDING_VERIFICATION'} />
@@ -120,9 +147,7 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
               <dd className="mt-1 font-medium text-ink">{email || '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                Auth User ID
-              </dt>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Auth User ID</dt>
               <dd className="mt-1 break-all font-mono text-xs text-text-secondary">{authUserId}</dd>
             </div>
           </dl>
@@ -130,26 +155,18 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
 
         <section className="rounded-xl border border-ink/10 bg-surface p-6">
           <h2 className="text-base font-bold text-ink">Backend RBAC &amp; Profile Resolution</h2>
-          <p className="mt-1 text-xs text-text-muted">
-            Live response from <code>GET /api/v1/auth/me</code> (JWT verified via JWKS; roles and
-            overrides resolved from PostgreSQL).
-          </p>
-
           <div className="mt-4">
             {loading ? (
               <div className="space-y-3">
                 <Skeleton className="h-5 w-48" />
                 <Skeleton className="h-5 w-72" />
-                <Skeleton className="h-5 w-60" />
               </div>
             ) : error ? (
               <ErrorState title="Could not load API identity" description={error} />
             ) : me ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                    Roles:
-                  </span>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Roles:</span>
                   {me.roles.length > 0 ? (
                     me.roles.map((role) => (
                       <Badge key={role} tone={role === 'OWNER_SUPER_ADMIN' ? 'flame' : 'ink'}>
@@ -181,17 +198,12 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
                       <StatusBadge status={me.staff.status} />
                     </div>
                     <p className="mt-1 text-text-secondary">{me.staff.fullName}</p>
-                    <div className="mt-3">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                        Effective Permissions ({me.effectivePermissions.length})
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {me.effectivePermissions.map((perm) => (
-                          <Badge key={perm} tone="neutral">
-                            {perm}
-                          </Badge>
-                        ))}
-                      </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {me.effectivePermissions.map((perm) => (
+                        <Badge key={perm} tone="neutral">
+                          {perm}
+                        </Badge>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -199,6 +211,89 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
             ) : null}
           </div>
         </section>
+
+        {me?.member && (
+          <>
+            <section className="rounded-xl border border-ink/10 bg-surface p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-ink">Subscriptions &amp; Access Passes</h2>
+                <Button href="/memberships" variant="neutral" size="sm">
+                  Add / Upgrade Plan
+                </Button>
+              </div>
+              {subscriptions.length === 0 ? (
+                <p className="mt-4 text-sm text-text-secondary">No subscriptions or access passes yet.</p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {subscriptions.map((sub) => (
+                    <div key={sub.id} className="rounded-lg border border-ink/10 bg-canvas p-4 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-ink">{sub.planSnapshot.planName}</span>
+                          <Badge tone="neutral">{sub.planType.replace('_', ' ')}</Badge>
+                          {sub.planSnapshot.isDemo && <DemoBadge label="DEMO" />}
+                        </div>
+                        <StatusBadge status={sub.status} />
+                      </div>
+                      <p className="mt-1 text-xs text-text-secondary">
+                        Term: {sub.planSnapshot.termLabel} &bull; Paid: EGP {sub.pricePaidEgp}
+                        {sub.endsAt ? ` • Ends: ${new Date(sub.endsAt).toLocaleDateString()}` : ''}
+                      </p>
+                      {sub.visitBalance && (
+                        <p className="mt-2 text-xs font-semibold text-ink">
+                          Visits remaining: {sub.visitBalance.visitsRemaining} / {sub.visitBalance.visitsTotal}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {visitLedger.length > 0 && (
+                <div className="mt-5 border-t border-ink/10 pt-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-text-muted">Recent Visit Ledger</h3>
+                  <ul className="mt-2 space-y-1.5 text-xs">
+                    {visitLedger.slice(0, 10).map((entry) => (
+                      <li key={entry.id} className="flex items-center justify-between text-text-secondary">
+                        <span>
+                          {entry.entryType} ({entry.delta > 0 ? `+${entry.delta}` : entry.delta}) — {entry.reason}
+                        </span>
+                        <span className="font-mono font-semibold text-ink">bal: {entry.balanceAfter}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-ink/10 bg-surface p-6">
+              <h2 className="text-base font-bold text-ink">Payment History</h2>
+              {payments.length === 0 ? (
+                <p className="mt-4 text-sm text-text-secondary">No payments recorded yet.</p>
+              ) : (
+                <div className="mt-4 space-y-2.5">
+                  {payments.map((pay) => (
+                    <div
+                      key={pay.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/10 bg-canvas p-3 text-sm"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <code className="font-mono text-xs font-semibold text-ink">{pay.reference}</code>
+                          {pay.isSimulated && <DemoBadge label="DEMO" />}
+                        </div>
+                        <p className="mt-0.5 text-xs text-text-secondary">
+                          {pay.provider} &bull; {pay.method} &bull; EGP {pay.amountEgp}
+                        </p>
+                      </div>
+                      <StatusBadge status={pay.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </main>
     </div>
   )

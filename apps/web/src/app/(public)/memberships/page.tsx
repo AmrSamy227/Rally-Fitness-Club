@@ -1,11 +1,12 @@
 import React from 'react'
-import { MigrationRouteStub } from '../_components/MigrationRouteStub'
+
+import { MembershipsClient } from './MembershipsClient'
+
+export const metadata = {
+  title: 'Memberships & Benefits — RALLY Fitness Club',
+  description: 'Explore Pace, Stride, Sprint, 19 benefits, and optional club add-ons.',
+}
 
 export default function MembershipsPage() {
-  return (
-    <MigrationRouteStub
-      title="Memberships & Benefits"
-      description="Membership tiers, term pricing, locker access, InBody assessments, and recovery perks."
-    />
-  )
+  return <MembershipsClient />
 }
