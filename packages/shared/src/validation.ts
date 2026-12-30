@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   ACTIVATION_POLICIES,
+  ASSIGNMENT_TYPES,
   BILLING_PERIODS,
   CATALOG_STATUSES,
   CLASS_ELIGIBILITY_MODES,
@@ -13,6 +14,7 @@ import {
   PLAN_TYPES,
   PROMOTION_SCOPES,
   STAFF_STATUSES,
+  TRAINER_STATUSES,
   TRAINING_MODES,
 } from './enums'
 import { PERMISSION_KEYS } from './permissions'
@@ -342,3 +344,135 @@ export const attendanceCorrectionSchema = z.object({
   checkedOutAt: z.string().datetime({ offset: true }).optional(),
 })
 export type AttendanceCorrectionInput = z.infer<typeof attendanceCorrectionSchema>
+
+// ============================================================
+// Phase 06 — Trainers & Personal Training Management
+// ============================================================
+
+const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export const createTrainerProfileSchema = z.object({
+  staffId: z.string().uuid().nullable().optional(),
+  slug: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/),
+  displayName: z.string().trim().min(2).max(120),
+  focus: z.string().trim().min(2).max(160),
+  bio: z.string().trim().max(1500).default(''),
+  specialties: z.array(z.string().trim().min(2).max(60)).default([]),
+  qualifications: z.array(z.string().trim().min(2).max(120)).default([]),
+  experienceYears: z.number().int().min(0).max(60).default(0),
+  photoUrl: z.string().trim().max(300).nullable().optional(),
+  primaryBranchId: z.string().uuid().nullable().optional(),
+  assignedBranchIds: z.array(z.string().uuid()).default([]),
+  status: z.enum(TRAINER_STATUSES).default('ACTIVE'),
+  isBookable: z.boolean().default(true),
+  isPublic: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).default(0),
+  internalNotes: z.string().trim().max(1000).nullable().optional(),
+})
+export type CreateTrainerProfileInput = z.infer<typeof createTrainerProfileSchema>
+
+export const updateTrainerProfileSchema = createTrainerProfileSchema.partial()
+export type UpdateTrainerProfileInput = z.infer<typeof updateTrainerProfileSchema>
+
+export const updateTrainerStatusSchema = z.object({
+  status: z.enum(TRAINER_STATUSES),
+  isBookable: z.boolean().optional(),
+  reason: z.string().trim().min(3).max(300),
+})
+export type UpdateTrainerStatusInput = z.infer<typeof updateTrainerStatusSchema>
+
+export const trainerAvailabilitySlotSchema = z.object({
+  branchId: z.string().uuid(),
+  dayOfWeek: z.number().int().min(0).max(6),
+  startTime: z.string().regex(hhmmRegex, 'Use HH:MM 24h format.'),
+  endTime: z.string().regex(hhmmRegex, 'Use HH:MM 24h format.'),
+  breakStart: z.string().regex(hhmmRegex, 'Use HH:MM 24h format.').nullable().optional(),
+  breakEnd: z.string().regex(hhmmRegex, 'Use HH:MM 24h format.').nullable().optional(),
+  isActive: z.boolean().default(true),
+})
+
+export const replaceTrainerAvailabilitySchema = z.object({
+  slots: z.array(trainerAvailabilitySlotSchema),
+})
+export type ReplaceTrainerAvailabilityInput = z.infer<typeof replaceTrainerAvailabilitySchema>
+
+export const createTrainerExceptionSchema = z.object({
+  branchId: z.string().uuid().nullable().optional(),
+  exceptionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format.'),
+  isDayOff: z.boolean().default(true),
+  startTime: z.string().regex(hhmmRegex).nullable().optional(),
+  endTime: z.string().regex(hhmmRegex).nullable().optional(),
+  reason: z.string().trim().min(2).max(300),
+})
+export type CreateTrainerExceptionInput = z.infer<typeof createTrainerExceptionSchema>
+
+export const createPtPlanSchema = z.object({
+  code: z.string().trim().min(2).max(60).regex(/^[a-z0-9-]+$/),
+  name: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(500).default(''),
+  sessionsIncluded: z.number().int().positive().max(200),
+  validityDays: z.number().int().positive().max(730),
+  priceEgp: egpAmountSchema.nullable().optional(),
+  allowedBranchIds: z.array(z.string().uuid()).default([]),
+  eligibleSpecialties: z.array(z.string().trim().min(2).max(60)).default([]),
+  catalogStatus: z.enum(CATALOG_STATUSES).default('DRAFT'),
+  isActive: z.boolean().default(false),
+  isPublic: z.boolean().default(false),
+  isDemo: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).default(0),
+})
+export type CreatePtPlanInput = z.infer<typeof createPtPlanSchema>
+
+export const updatePtPlanSchema = createPtPlanSchema.partial()
+export type UpdatePtPlanInput = z.infer<typeof updatePtPlanSchema>
+
+export const assignMemberTrainerSchema = z.object({
+  trainerId: z.string().uuid(),
+  assignmentType: z.enum(ASSIGNMENT_TYPES).default('PRIMARY'),
+  branchId: z.string().uuid().nullable().optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
+  endedReason: z.string().trim().max(300).optional(),
+})
+export type AssignMemberTrainerInput = z.infer<typeof assignMemberTrainerSchema>
+
+export const createPtBookingSchema = z.object({
+  trainerId: z.string().uuid(),
+  ptPackageId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  scheduledStart: z.string().datetime({ offset: true }),
+  durationMinutes: z.number().int().min(30).max(120).default(60),
+  sessionNotes: z.string().trim().max(500).nullable().optional(),
+})
+export type CreatePtBookingInput = z.infer<typeof createPtBookingSchema>
+
+export const cancelPtBookingSchema = z.object({
+  reason: z.string().trim().min(3).max(300),
+})
+export type CancelPtBookingInput = z.infer<typeof cancelPtBookingSchema>
+
+export const reschedulePtBookingSchema = z.object({
+  scheduledStart: z.string().datetime({ offset: true }),
+  durationMinutes: z.number().int().min(30).max(120).default(60),
+  reason: z.string().trim().min(3).max(300),
+})
+export type ReschedulePtBookingInput = z.infer<typeof reschedulePtBookingSchema>
+
+export const completePtSessionSchema = z.object({
+  sessionNotes: z.string().trim().max(1000).nullable().optional(),
+  progressNotes: z.string().trim().max(1000).nullable().optional(),
+})
+export type CompletePtSessionInput = z.infer<typeof completePtSessionSchema>
+
+export const noShowPtSessionSchema = z.object({
+  reason: z.string().trim().min(3).max(300).default('Member did not attend scheduled PT session.'),
+})
+export type NoShowPtSessionInput = z.infer<typeof noShowPtSessionSchema>
+
+export const adminCreatePtPackageSchema = z.object({
+  memberId: z.string().uuid(),
+  ptPlanId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  assignedTrainerId: z.string().uuid().nullable().optional(),
+  activateImmediately: z.boolean().default(true),
+})
+export type AdminCreatePtPackageInput = z.infer<typeof adminCreatePtPackageSchema>

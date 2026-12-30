@@ -3,6 +3,7 @@ import type {
   AccessDecision,
   ActivationPolicy,
   AddonStatus,
+  AssignmentType,
   BillingPeriod,
   CatalogStatus,
   ClassEligibilityMode,
@@ -19,10 +20,14 @@ import type {
   PaymentStatus,
   PlanType,
   PromotionScope,
+  PtLedgerEntryType,
+  PtPackageStatus,
+  PtSessionStatus,
   RefundStatus,
   RoleKey,
   StaffStatus,
   SubscriptionStatus,
+  TrainerStatus,
   TrainingMode,
   VisitLedgerEntryType,
 } from './enums'
@@ -501,4 +506,146 @@ export type ReceptionLookupItemDto = {
     endsAt: string | null
     visitsRemaining: number | null
   } | null
+}
+
+// ============================================================
+// Phase 06 — Trainers & Personal Training Management
+// ============================================================
+
+export type TrainerAvailabilityDto = {
+  id: string
+  trainerId: string
+  branchId: string
+  branchName?: string
+  dayOfWeek: number
+  startTime: string
+  endTime: string
+  breakStart: string | null
+  breakEnd: string | null
+  isActive: boolean
+}
+
+export type TrainerAvailabilityExceptionDto = {
+  id: string
+  trainerId: string
+  branchId: string | null
+  exceptionDate: string
+  isDayOff: boolean
+  startTime: string | null
+  endTime: string | null
+  reason: string
+}
+
+export type TrainerProfileDto = {
+  id: string
+  staffId: string | null
+  slug: string
+  displayName: string
+  focus: string
+  bio: string
+  specialties: string[]
+  qualifications: string[]
+  experienceYears: number
+  photoUrl: string | null
+  primaryBranchId: string | null
+  assignedBranchIds: string[]
+  status: TrainerStatus
+  isBookable: boolean
+  isPublic: boolean
+  sortOrder: number
+  internalNotes?: string | null
+  availability?: TrainerAvailabilityDto[]
+}
+
+export type PtPlanDto = {
+  id: string
+  code: string
+  name: string
+  description: string
+  sessionsIncluded: number
+  validityDays: number
+  priceEgp: string | null
+  allowedBranchIds: string[]
+  eligibleSpecialties: string[]
+  catalogStatus: CatalogStatus
+  isActive: boolean
+  isPublic: boolean
+  isDemo: boolean
+  sortOrder: number
+}
+
+export type TrainerAssignmentDto = {
+  id: string
+  memberId: string
+  memberNumber?: string
+  memberName?: string
+  trainerId: string
+  trainerName?: string
+  trainerSlug?: string
+  assignmentType: AssignmentType
+  branchId: string | null
+  isActive: boolean
+  startedAt: string
+  endedAt: string | null
+  endedReason: string | null
+  notes?: string | null
+}
+
+export type MemberPtPackageDto = {
+  id: string
+  memberId: string
+  ptPlanId: string
+  planCode: string
+  planName: string
+  branchId: string
+  assignedTrainerId: string | null
+  assignedTrainerName?: string | null
+  sessionsTotal: number
+  sessionsUsed: number
+  sessionsRemaining: number
+  startsAt: string | null
+  expiresAt: string | null
+  status: PtPackageStatus
+}
+
+export type PtSessionDto = {
+  id: string
+  ptPackageId: string
+  memberId: string
+  memberNumber?: string
+  memberName?: string
+  trainerId: string
+  trainerName?: string
+  branchId: string
+  branchName?: string
+  scheduledStart: string
+  scheduledEnd: string
+  status: PtSessionStatus
+  completedAt: string | null
+  cancelledAt: string | null
+  cancellationReason: string | null
+  rescheduleCount: number
+  sessionNotes: string | null
+  progressNotes?: string | null
+  checkedInAt: string | null
+  createdAt: string
+}
+
+export type PtSlotDto = {
+  start: string
+  end: string
+  branchId: string
+  available: boolean
+}
+
+export type PtSessionLedgerDto = {
+  id: string
+  ptPackageId: string
+  ptSessionId: string | null
+  entryType: PtLedgerEntryType
+  delta: number
+  balanceAfter: number
+  actorStaffId: string | null
+  reason: string
+  createdAt: string
 }

@@ -156,5 +156,38 @@ export type AccessCredentialStatus = (typeof ACCESS_CREDENTIAL_STATUSES)[number]
 export const CREDENTIAL_TYPES = ['QR', 'BARCODE', 'MANUAL'] as const
 export type CredentialType = (typeof CREDENTIAL_TYPES)[number]
 
+export const TRAINER_STATUSES = ['ACTIVE', 'SUSPENDED', 'INACTIVE'] as const
+export type TrainerStatus = (typeof TRAINER_STATUSES)[number]
+
+export const PT_PACKAGE_STATUSES = [
+  'PENDING_PAYMENT',
+  'ACTIVE',
+  'EXHAUSTED',
+  'EXPIRED',
+  'CANCELLED',
+] as const
+export type PtPackageStatus = (typeof PT_PACKAGE_STATUSES)[number]
+
+export const PT_SESSION_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'COMPLETED',
+  'CANCELLED_FREE',
+  'CANCELLED_LATE',
+  'NO_SHOW',
+  'REJECTED',
+] as const
+export type PtSessionStatus = (typeof PT_SESSION_STATUSES)[number]
+
+export const PT_LEDGER_ENTRY_TYPES = [
+  'ALLOCATION',
+  'SESSION_COMPLETED',
+  'LATE_CANCEL_DEBIT',
+  'NO_SHOW_DEBIT',
+  'ADMIN_ADJUSTMENT',
+  'REVERSAL',
+] as const
+export type PtLedgerEntryType = (typeof PT_LEDGER_ENTRY_TYPES)[number]
+
 export const OVERRIDE_EFFECTS = ['ALLOW', 'DENY'] as const
 export type OverrideEffect = (typeof OVERRIDE_EFFECTS)[number]
