@@ -217,6 +217,13 @@ export function PortalClient({ authUserId, email, emailVerified }: PortalClientP
           </Link>
 
           <div className="flex items-center gap-2">
+            {(me?.effectivePermissions.includes('reports:read') ||
+              me?.effectivePermissions.includes('crm:read') ||
+              me?.effectivePermissions.includes('staff:manage')) && (
+              <Button href="/admin" variant="neutral" size="sm">
+                Admin Center
+              </Button>
+            )}
             {me?.effectivePermissions.includes('pt:manage') && (
               <Button href="/trainer" variant="neutral" size="sm">
                 Trainer Portal
