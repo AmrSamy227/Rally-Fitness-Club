@@ -18,7 +18,11 @@
     "test:api": "pnpm --filter @rally/api test",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint",
-    "check:all": "pnpm typecheck && pnpm lint && pnpm build:web"
+    "check:all": "pnpm typecheck && pnpm lint && pnpm build:web",
+    "db:migrate:check": "node scripts/database/migrate-workflow.mjs check",
+    "db:migrate:local": "node scripts/database/migrate-workflow.mjs local",
+    "db:migrate:verify": "node scripts/database/migrate-workflow.mjs verify",
+    "db:migrate:remote": "node scripts/database/migrate-workflow.mjs remote"
   },
   "dependencies": {
     "@radix-ui/react-icons": "1.3.2",

@@ -1,0 +1,118 @@
+name: Database Migrations Verification & Controlled Deploy
+
+on:
+  pull_request:
+    paths:
+      - 'apps/api/prisma/**'
+      - 'scripts/database/**'
+      - '.github/workflows/database-migrations.yml'
+  push:
+    branches:
+      - 'phase-*/**'
+    paths:
+      - 'apps/api/prisma/**'
+      - 'scripts/database/**'
+
+jobs:
+  verify-migrations-pg17:
+    name: Verify Migrations & Security Tests (PG 17)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: supa_owner
+          POSTGRES_PASSWORD: supa_ci_owner_password
+          POSTGRES_DB: rally_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DIRECT_URL: postgresql://supa_owner:supa_ci_owner_password@127.0.0.1:5432/rally_ci
+      DATABASE_URL: postgresql://rally_api_user:rally_ci_runtime_password@127.0.0.1:5432/rally_ci
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Initialize least-privilege runtime role for CI
+        run: |
+          psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rally_api_role') THEN
+                CREATE ROLE rally_api_role NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rally_api_user') THEN
+                CREATE ROLE rally_api_user LOGIN PASSWORD 'rally_ci_runtime_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                CREATE ROLE anon NOLOGIN;
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+                CREATE ROLE authenticated NOLOGIN;
+              END IF;
+              GRANT rally_api_role TO rally_api_user;
+              GRANT USAGE ON SCHEMA public TO rally_api_role;
+            END \$\$;
+          "
+
+      - name: Run migration static safety check
+        run: pnpm db:migrate:check
+
+      - name: Apply migrations, test idempotent seed & run Vitest suite
+        run: |
+          pnpm --filter @rally/api prisma:generate
+          pnpm --filter @rally/api prisma:migrate:deploy
+          pnpm --filter @rally/api prisma:seed
+          pnpm --filter @rally/api prisma:seed
+          pnpm --filter @rally/api test
+          pnpm typecheck
+          pnpm lint
+
+  deploy-verified-migrations:
+    name: Deploy Verified Migrations to Supabase Remote
+    needs: verify-migrations-pg17
+    if: >-
+      github.event_name == 'push' &&
+      github.ref != 'refs/heads/main' &&
+      vars.ENABLE_AUTO_MIGRATE == 'true'
+    runs-on: ubuntu-latest
+    environment: supabase-migrations
+    env:
+      DIRECT_URL: ${{ secrets.SUPABASE_DIRECT_URL }}
+      DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run gated remote migration workflow
+        run: pnpm db:migrate:remote
